@@ -33,8 +33,8 @@ public class TelegramChatConnectionRequest
     public Guid CreatedByUserId { get; private set; }
     public string TokenHash { get; private set; }
 
-    public DateTimeOffset CreatedAt { get; private set; }
-    public DateTimeOffset ExpiresAt { get; private set; }
+    public DateTimeOffset CreatedAt { get; }
+    public DateTimeOffset ExpiresAt { get; }
 
     public long? ChatId { get; private set; }
     public string? ChatTitle { get; private set; }
@@ -65,9 +65,7 @@ public class TelegramChatConnectionRequest
         if (CompletedAt.HasValue
             || ChatId.HasValue
             || now >= ExpiresAt)
-        {
             return;
-        }
 
         ChatId = chatId;
         ChatTitle = chatTitle;

@@ -51,10 +51,8 @@ public class UserAccount
                 address.Address,
                 normalizedEmail,
                 StringComparison.Ordinal))
-        {
             throw new ArgumentException(
                 "Укажите один корректный email без отображаемого имени.",
                 nameof(email));
-        }
     }
 }

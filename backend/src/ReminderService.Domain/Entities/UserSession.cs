@@ -37,8 +37,8 @@ public class UserSession
     public Guid Id { get; private set; }
     public Guid UserId { get; private set; }
     public string TokenHash { get; private set; }
-    public DateTimeOffset CreatedAt { get; private set; }
-    public DateTimeOffset ExpiresAt { get; private set; }
+    public DateTimeOffset CreatedAt { get; }
+    public DateTimeOffset ExpiresAt { get; }
     public DateTimeOffset? RevokedAt { get; private set; }
 
     public bool IsActive(DateTimeOffset now)

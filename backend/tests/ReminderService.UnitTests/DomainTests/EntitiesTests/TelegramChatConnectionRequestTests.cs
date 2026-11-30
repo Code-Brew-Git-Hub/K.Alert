@@ -1,5 +1,4 @@
 using FluentAssertions;
-using NUnit.Framework;
 using ReminderService.Domain.Entities;
 
 namespace ReminderService.UnitTests.DomainTests.EntitiesTests;

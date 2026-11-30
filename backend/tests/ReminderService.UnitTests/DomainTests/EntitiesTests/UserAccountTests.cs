@@ -199,8 +199,8 @@ public class UserAccountTests
         // домен — метки длиной 63, 63, 57 и "com".
         var prefix =
             new string('a', 64) + "@"
-            + new string('b', 63) + "."
-            + new string('c', 63) + ".";
+                                + new string('b', 63) + "."
+                                + new string('c', 63) + ".";
 
         const string suffix = ".com";
 
