@@ -44,9 +44,7 @@ public class Reminder
             repeatInterval,
             endLocalDate);
 
-        var nextOccurrenceAt = ScheduleCalculator.FindOnOrAfter(schedule, createdAt)
-                               ?? throw new ArgumentException(
-                                   "В расписании нет срабатываний на момент создания или позже.");
+        var nextOccurrenceAt = GetFirstFutureOccurrence(schedule, createdAt);
 
         Id = id;
         TeamId = teamId;
@@ -98,7 +96,11 @@ public class Reminder
         ValidateContent(title, text);
         ValidateChangeTime(updatedAt);
 
-        Title = title.Trim();
+        var normalizedTitle = title.Trim();
+        if (Title == normalizedTitle && Text == text)
+            return;
+
+        Title = normalizedTitle;
         Text = text;
 
         Touch(updatedAt);
@@ -113,35 +115,21 @@ public class Reminder
         DateOnly? endLocalDate,
         DateTimeOffset updatedAt)
     {
-        EnsureScheduleEditable();
-
+        EnsureNotDeleted();
         ValidateChangeTime(updatedAt);
 
-        DateTimeOffset? nextOccurrenceAt = null;
+        var schedule = new ReminderSchedule(
+            startLocalDate,
+            localTime,
+            timeZoneId,
+            repeatUnit,
+            repeatInterval,
+            endLocalDate);
 
-        if (Status == ReminderStatus.Active)
-        {
-            var schedule = new ReminderSchedule(
-                startLocalDate,
-                localTime,
-                timeZoneId,
-                repeatUnit,
-                repeatInterval,
-                endLocalDate);
+        if (schedule == GetSchedule())
+            return;
 
-            nextOccurrenceAt = ScheduleCalculator.FindOnOrAfter(schedule, updatedAt)
-                               ?? throw new ArgumentException(
-                                   "В новом расписании нет срабатываний на момент изменения или позже.");
-        }
-        else
-        {
-            ReminderSchedule.Validate(
-                startLocalDate,
-                timeZoneId,
-                repeatUnit,
-                repeatInterval,
-                endLocalDate);
-        }
+        var firstOccurrenceAt = GetFirstFutureOccurrence(schedule, updatedAt);
 
         StartLocalDate = startLocalDate;
         LocalTime = localTime;
@@ -149,7 +137,10 @@ public class Reminder
         RepeatUnit = repeatUnit;
         RepeatInterval = repeatInterval;
         EndLocalDate = endLocalDate;
-        NextOccurrenceAt = nextOccurrenceAt;
+        NextOccurrenceAt = Status == ReminderStatus.Paused ? null : firstOccurrenceAt;
+
+        if (Status == ReminderStatus.Completed)
+            Status = ReminderStatus.Active;
 
         Touch(updatedAt);
     }
@@ -170,26 +161,21 @@ public class Reminder
 
     public void Resume(DateTimeOffset updatedAt)
     {
+        ValidateChangeTime(updatedAt);
+
+        if (Status == ReminderStatus.Active)
+            return;
+
         if (Status != ReminderStatus.Paused)
             throw new InvalidOperationException(
                 "Возобновить можно только напоминание на паузе.");
 
-        ValidateChangeTime(updatedAt);
-
-        var schedule = new ReminderSchedule(
-            StartLocalDate,
-            LocalTime,
-            TimeZoneId,
-            RepeatUnit,
-            RepeatInterval,
-            EndLocalDate);
-
-        var nextOccurrenceAt = ScheduleCalculator.FindOnOrAfter(schedule, updatedAt);
+        var nextOccurrenceAt = ScheduleCalculator.FindAfter(GetSchedule(), updatedAt)
+                               ?? throw new InvalidOperationException(
+                                   "В расписании нет будущих срабатываний.");
 
         NextOccurrenceAt = nextOccurrenceAt;
-        Status = nextOccurrenceAt.HasValue
-            ? ReminderStatus.Active
-            : ReminderStatus.Completed;
+        Status = ReminderStatus.Active;
 
         Touch(updatedAt);
     }
@@ -243,6 +229,34 @@ public class Reminder
                 "Нельзя изменить удалённое напоминание.");
     }
 
+    private ReminderSchedule GetSchedule()
+    {
+        return new ReminderSchedule(
+            StartLocalDate,
+            LocalTime,
+            TimeZoneId,
+            RepeatUnit,
+            RepeatInterval,
+            EndLocalDate);
+    }
+
+    private static DateTimeOffset GetFirstFutureOccurrence(
+        ReminderSchedule schedule,
+        DateTimeOffset now)
+    {
+        // Проверяем именно первый срок, не пропуская прошлые повторы.
+        var firstOccurrenceAt = ScheduleCalculator.FindOnOrAfter(
+            schedule,
+            DateTimeOffset.MinValue);
+
+        if (!firstOccurrenceAt.HasValue || firstOccurrenceAt.Value <= now)
+            throw new ArgumentException(
+                "Первое срабатывание расписания должно быть строго в будущем.",
+                "startLocalDate");
+
+        return firstOccurrenceAt.Value;
+    }
+
     private void EnsureScheduleEditable()
     {
         if (Status is not (ReminderStatus.Active or ReminderStatus.Paused))
@@ -275,6 +289,23 @@ public class Reminder
         if (string.IsNullOrWhiteSpace(text))
             throw new ArgumentException(
                 "Текст напоминания не должен быть пустым.",
+                nameof(text));
+
+        var normalizedTitle = title.Trim();
+
+        if (normalizedTitle.Length > 200)
+            throw new ArgumentException(
+                "Название не должно быть длиннее 200 единиц UTF-16.",
+                nameof(title));
+
+        if (normalizedTitle.IndexOfAny(['\r', '\n', '\v', '\f', '\u0085', '\u2028', '\u2029']) >= 0)
+            throw new ArgumentException(
+                "Название не должно содержать переносы строк.",
+                nameof(title));
+
+        if (text.Length > 3800)
+            throw new ArgumentException(
+                "Текст не должен быть длиннее 3800 единиц UTF-16.",
                 nameof(text));
     }
 }

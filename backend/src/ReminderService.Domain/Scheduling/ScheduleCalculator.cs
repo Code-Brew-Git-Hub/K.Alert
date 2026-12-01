@@ -119,7 +119,7 @@ public static class ScheduleCalculator
         HashSet<TimeSpan> offsets)
     {
         DateTimeOffset? shifted = null;
-        var exactMatch = false;
+        DateTimeOffset? firstExactMatch = null;
 
         foreach (var offset in offsets)
         {
@@ -132,8 +132,8 @@ public static class ScheduleCalculator
 
             if (actualOffset == offset)
             {
-                exactMatch = true;
-                yield return candidate.Value;
+                if (!firstExactMatch.HasValue || candidate.Value < firstExactMatch.Value)
+                    firstExactMatch = candidate;
             }
             else if (actualOffset > offset)
             {
@@ -148,7 +148,11 @@ public static class ScheduleCalculator
             }
         }
 
-        if (!exactMatch && shifted.HasValue)
+        // Неоднозначное местное время даёт только первое наступление.
+        // Выбор выполняется до фильтрации по границе поиска.
+        if (firstExactMatch.HasValue)
+            yield return firstExactMatch.Value;
+        else if (shifted.HasValue)
             yield return shifted.Value;
     }
 

@@ -123,20 +123,32 @@ public class ScheduleCalculatorTests
     }
 
     [Test]
-    public void FallBack_OneTimeSchedule_ReturnsBothUtcInstantsInOrder()
+    public void FallBack_OneTimeSchedule_ReturnsOnlyFirstUtcInstant()
     {
         var date = new DateOnly(2025, 10, 26);
         var schedule = new ReminderSchedule(
             date, new TimeOnly(2, 30),
             "Europe/Berlin", RepeatUnit.None, null, date);
         var first = Utc(2025, 10, 26, 0, 30);
-        var second = Utc(2025, 10, 26, 1, 30);
 
         ScheduleCalculator.FindOnOrAfter(schedule, first).Should().Be(first);
-        ScheduleCalculator.FindAfter(schedule, first).Should().Be(second);
+        ScheduleCalculator.FindAfter(schedule, first).Should().BeNull();
         ScheduleCalculator.FindOnOrAfter(schedule, first.AddMinutes(15))
-            .Should().Be(second);
-        ScheduleCalculator.FindAfter(schedule, second).Should().BeNull();
+            .Should().BeNull();
+    }
+
+    [Test]
+    public void FallBack_DailySchedule_SkipsSecondInstantEvenWhenSearchingBetweenThem()
+    {
+        var schedule = new ReminderSchedule(
+            new DateOnly(2025, 10, 26), new TimeOnly(2, 30),
+            "Europe/Berlin", RepeatUnit.Day, 1, null);
+        var first = Utc(2025, 10, 26, 0, 30);
+        var nextDay = Utc(2025, 10, 27, 1, 30);
+
+        ScheduleCalculator.FindAfter(schedule, first).Should().Be(nextDay);
+        ScheduleCalculator.FindOnOrAfter(schedule, first.AddMinutes(15))
+            .Should().Be(nextDay);
     }
 
     [Test]
