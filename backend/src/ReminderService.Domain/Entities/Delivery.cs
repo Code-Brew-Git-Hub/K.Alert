@@ -1,4 +1,5 @@
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.Domain.Entities;
 
@@ -75,8 +76,8 @@ public class Delivery
                 nameof(leaseUntil));
 
         var isReady =
-            Status is DeliveryStatus.Pending
-                or DeliveryStatus.RetryScheduled
+            (Status is DeliveryStatus.Pending
+                or DeliveryStatus.RetryScheduled)
             && NextAttemptAt.HasValue
             && NextAttemptAt.Value <= now;
 
@@ -86,7 +87,8 @@ public class Delivery
             && LeaseUntil.Value <= now;
 
         if (!isReady && !isLeaseExpired)
-            throw new InvalidOperationException(
+            throw new DeliveryOperationException(
+                DeliveryError.InvalidState,
                 "Доставка пока недоступна для захвата.");
 
         if (ClaimToken == claimToken)
@@ -106,17 +108,21 @@ public class Delivery
 
     public void MarkSent(
         Guid claimToken,
+        DateTimeOffset sentAt,
         DateTimeOffset now,
         string? externalMessageId = null)
     {
-        EnsureActiveClaim(claimToken, now);
+        if (IsRepeatedResult(
+                claimToken, DeliveryStatus.Sent, now,
+                sentAt: sentAt, externalMessageId: externalMessageId))
+            return;
 
         Status = DeliveryStatus.Sent;
-        SentAt = now;
+        SentAt = sentAt;
         ExternalMessageId = externalMessageId;
         LastError = null;
-
-        ClearClaim();
+        NextAttemptAt = null;
+        LeaseUntil = null;
         UpdatedAt = now;
     }
 
@@ -126,8 +132,10 @@ public class Delivery
         DateTimeOffset nextAttemptAt,
         DateTimeOffset now)
     {
-        EnsureActiveClaim(claimToken, now);
-        ValidateError(error);
+        var normalizedError = NormalizeError(error);
+        if (IsRepeatedResult(
+                claimToken, DeliveryStatus.RetryScheduled, now, error: normalizedError))
+            return;
 
         if (nextAttemptAt <= now)
             throw new ArgumentException(
@@ -135,10 +143,10 @@ public class Delivery
                 nameof(nextAttemptAt));
 
         Status = DeliveryStatus.RetryScheduled;
-        LastError = error;
+        LastError = normalizedError;
         NextAttemptAt = nextAttemptAt;
 
-        ClearClaim();
+        LeaseUntil = null;
         UpdatedAt = now;
     }
 
@@ -147,14 +155,16 @@ public class Delivery
         string error,
         DateTimeOffset now)
     {
-        EnsureActiveClaim(claimToken, now);
-        ValidateError(error);
+        var normalizedError = NormalizeError(error);
+        if (IsRepeatedResult(
+                claimToken, DeliveryStatus.Blocked, now, error: normalizedError))
+            return;
 
         Status = DeliveryStatus.Blocked;
-        LastError = error;
+        LastError = normalizedError;
         NextAttemptAt = null;
 
-        ClearClaim();
+        LeaseUntil = null;
         UpdatedAt = now;
     }
 
@@ -163,11 +173,14 @@ public class Delivery
         ValidateChangeTime(now);
 
         if (Status != DeliveryStatus.Blocked)
-            throw new InvalidOperationException(
+            throw new DeliveryOperationException(
+                DeliveryError.InvalidState,
                 "Возобновить можно только заблокированную доставку.");
 
-        Status = DeliveryStatus.RetryScheduled;
+        Status = DeliveryStatus.Pending;
         NextAttemptAt = now;
+        LastError = null;
+        ClearClaim();
         UpdatedAt = now;
     }
 
@@ -175,12 +188,13 @@ public class Delivery
     {
         ValidateChangeTime(now);
 
-        if (Status == DeliveryStatus.Sent)
-            throw new InvalidOperationException(
-                "Нельзя отменить уже отправленную доставку.");
-
         if (Status == DeliveryStatus.Cancelled)
             return;
+
+        if (Status != DeliveryStatus.Blocked)
+            throw new DeliveryOperationException(
+                DeliveryError.InvalidState,
+                "Отменить можно только заблокированную доставку.");
 
         Status = DeliveryStatus.Cancelled;
         NextAttemptAt = null;
@@ -189,22 +203,53 @@ public class Delivery
         UpdatedAt = now;
     }
 
-    private void EnsureActiveClaim(Guid claimToken, DateTimeOffset now)
+    private bool IsRepeatedResult(
+        Guid claimToken,
+        DeliveryStatus resultStatus,
+        DateTimeOffset now,
+        DateTimeOffset? sentAt = null,
+        string? externalMessageId = null,
+        string? error = null)
     {
         ValidateId(claimToken, nameof(claimToken));
-        ValidateChangeTime(now);
-
-        if (Status != DeliveryStatus.Processing)
-            throw new InvalidOperationException(
-                "Доставка не находится в обработке.");
 
         if (ClaimToken != claimToken)
-            throw new InvalidOperationException(
+            throw new DeliveryOperationException(
+                DeliveryError.ClaimMismatch,
                 "Токен захвата не соответствует текущему.");
 
+        // Уже сохранённый результат распознаётся до проверки срока захвата.
+        // Его повтор не изменяет время обновления и срок хранения истории.
+        if (Status is DeliveryStatus.Sent
+            or DeliveryStatus.RetryScheduled
+            or DeliveryStatus.Blocked)
+        {
+            var matches = Status == resultStatus
+                          && (Status == DeliveryStatus.Sent
+                              ? SentAt == sentAt && ExternalMessageId == externalMessageId
+                              : LastError == error);
+
+            if (matches)
+                return true;
+
+            throw new DeliveryOperationException(
+                DeliveryError.ResultConflict,
+                "Для этой попытки уже сохранён другой результат.");
+        }
+
+        if (Status != DeliveryStatus.Processing)
+            throw new DeliveryOperationException(
+                DeliveryError.InvalidState,
+                "Доставка не находится в обработке.");
+
+        ValidateChangeTime(now);
+
         if (!LeaseUntil.HasValue || LeaseUntil.Value <= now)
-            throw new InvalidOperationException(
+            throw new DeliveryOperationException(
+                DeliveryError.ClaimExpired,
                 "Срок захвата доставки истёк.");
+
+        return false;
     }
 
     private void ClearClaim()
@@ -229,11 +274,20 @@ public class Delivery
                 parameterName);
     }
 
-    private static void ValidateError(string error)
+    private static string NormalizeError(string error)
     {
         if (string.IsNullOrWhiteSpace(error))
             throw new ArgumentException(
                 "Описание ошибки не должно быть пустым.",
                 nameof(error));
+
+        var normalizedError = error.Trim();
+
+        if (normalizedError.Length > 1000)
+            throw new ArgumentException(
+                "Описание ошибки не должно быть длиннее 1000 символов.",
+                nameof(error));
+
+        return normalizedError;
     }
 }
