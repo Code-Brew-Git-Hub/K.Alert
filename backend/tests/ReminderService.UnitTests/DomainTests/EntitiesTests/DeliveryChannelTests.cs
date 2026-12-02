@@ -66,6 +66,14 @@ public class DeliveryChannelTests
     [TestCase(null, TestName = "Constructor_NullSettings_Throws")]
     [TestCase("", TestName = "Constructor_EmptySettings_Throws")]
     [TestCase("   ", TestName = "Constructor_WhitespaceSettings_Throws")]
+    [TestCase("not json")]
+    [TestCase("{}")]
+    [TestCase("[]")]
+    [TestCase("{\"chatId\":null}")]
+    [TestCase("{\"chatId\":-1001234567890}")]
+    [TestCase("{\"chatId\":\"0\"}")]
+    [TestCase("{\"chatId\":\"123\"}")]
+    [TestCase("{\"chatId\":\"-9223372036854775809\"}")]
     public void Constructor_InvalidSettings_Throws(string? settings)
     {
         var action = () => CreateChannel(settings: settings!);

@@ -23,10 +23,7 @@ public class Delivery
                 channelTypeSnapshot,
                 "Указан неизвестный тип канала.");
 
-        if (string.IsNullOrWhiteSpace(destinationSnapshot))
-            throw new ArgumentException(
-                "Назначение доставки не должно быть пустым.",
-                nameof(destinationSnapshot));
+        TelegramDestination.Validate(destinationSnapshot, nameof(destinationSnapshot));
 
         Id = id;
         OccurrenceId = occurrenceId;
@@ -112,13 +109,18 @@ public class Delivery
         DateTimeOffset now,
         string? externalMessageId = null)
     {
+        // PostgreSQL хранит timestamptz с точностью до микросекунды.
+        var utcTicks = sentAt.UtcTicks;
+        var normalizedSentAt = new DateTimeOffset(
+            utcTicks - utcTicks % TimeSpan.TicksPerMicrosecond, TimeSpan.Zero);
+
         if (IsRepeatedResult(
                 claimToken, DeliveryStatus.Sent, now,
-                sentAt: sentAt, externalMessageId: externalMessageId))
+                sentAt: normalizedSentAt, externalMessageId: externalMessageId))
             return;
 
         Status = DeliveryStatus.Sent;
-        SentAt = sentAt;
+        SentAt = normalizedSentAt;
         ExternalMessageId = externalMessageId;
         LastError = null;
         NextAttemptAt = null;

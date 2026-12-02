@@ -24,13 +24,14 @@ public class DeliveryChannel
                 nameof(teamId));
 
         ValidateName(name);
-        ValidateSettings(settings);
 
         if (!Enum.IsDefined(type))
             throw new ArgumentOutOfRangeException(
                 nameof(type),
                 type,
                 "Указан неизвестный тип канала.");
+
+        TelegramDestination.Validate(settings, nameof(settings));
 
         Id = id;
         TeamId = teamId;
@@ -107,13 +108,5 @@ public class DeliveryChannel
             throw new ArgumentException(
                 "Название канала не должно быть пустым.",
                 nameof(name));
-    }
-
-    private static void ValidateSettings(string settings)
-    {
-        if (string.IsNullOrWhiteSpace(settings))
-            throw new ArgumentException(
-                "Настройки канала не должны быть пустыми.",
-                nameof(settings));
     }
 }

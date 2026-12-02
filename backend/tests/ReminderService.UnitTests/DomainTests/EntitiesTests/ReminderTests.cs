@@ -102,6 +102,7 @@ public class ReminderTests
     [TestCase("", TestName = "Constructor_EmptyTimeZoneId_Throws")]
     [TestCase("   ", TestName = "Constructor_WhitespaceTimeZoneId_Throws")]
     [TestCase("Invalid/TimeZone", TestName = "Constructor_UnknownTimeZoneId_Throws")]
+    [TestCase("Eastern Standard Time", TestName = "Constructor_WindowsTimeZoneId_Throws")]
     public void Constructor_InvalidTimeZoneId_Throws(string? timeZoneId)
     {
         Action action = () => Create(timeZoneId: timeZoneId!);
@@ -421,15 +422,16 @@ public class ReminderTests
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
 
-    [Test]
-    public void ChangeSchedule_PausedReminderWithUnknownTimeZone_DoesNotChangeState()
+    [TestCase("Invalid/TimeZone")]
+    [TestCase("Eastern Standard Time")]
+    public void ChangeSchedule_PausedReminderWithInvalidTimeZone_DoesNotChangeState(string timeZoneId)
     {
         var reminder = Create();
         reminder.Pause(CreatedAt);
         var before = Snapshot(reminder);
 
         var action = () => reminder.ChangeSchedule(
-            StartDate, LocalTime, "Invalid/TimeZone", RepeatUnit.None,
+            StartDate, LocalTime, timeZoneId, RepeatUnit.None,
             null, null, CreatedAt);
 
         action.Should().Throw<ArgumentException>().WithParameterName("timeZoneId");

@@ -66,7 +66,7 @@ public class DeliveryTests
         var id = Guid.NewGuid();
         var occurrenceId = Guid.NewGuid();
         var channelId = Guid.NewGuid();
-        const string destination = """{"chatId":"123"}""";
+        const string destination = """{"chatId":"-123"}""";
 
         var delivery = new Delivery(
             id,
@@ -130,6 +130,14 @@ public class DeliveryTests
     [TestCase(null, TestName = "Constructor_NullDestination_Throws")]
     [TestCase("", TestName = "Constructor_EmptyDestination_Throws")]
     [TestCase("   ", TestName = "Constructor_WhitespaceDestination_Throws")]
+    [TestCase("not json")]
+    [TestCase("{}")]
+    [TestCase("[]")]
+    [TestCase("{\"chatId\":null}")]
+    [TestCase("{\"chatId\":-1001234567890}")]
+    [TestCase("{\"chatId\":\"0\"}")]
+    [TestCase("{\"chatId\":\"123\"}")]
+    [TestCase("{\"chatId\":\"-9223372036854775809\"}")]
     public void Constructor_InvalidDestination_Throws(string? destination)
     {
         Action action = () => new Delivery(
@@ -648,6 +656,22 @@ public class DeliveryTests
         Snapshot(delivery).Should().BeEquivalentTo(before);
     }
 
+    [Test]
+    public void MarkSent_RepeatWithSubMicrosecondTimestamp_PreservesAcceptedResult()
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        var persistedSentAt = Now.AddSeconds(30).AddTicks(120);
+        var sentAt = persistedSentAt.AddTicks(7);
+        delivery.MarkSent(token, sentAt, Now.AddMinutes(1), "155");
+
+        delivery.SentAt.Should().Be(persistedSentAt);
+        var before = Snapshot(delivery);
+
+        delivery.MarkSent(token, sentAt, Now.AddMinutes(10), "155");
+
+        Snapshot(delivery).Should().BeEquivalentTo(before);
+    }
+
     [TestCase(true, null)]
     [TestCase(false, null)]
     [TestCase(false, "different-id")]
@@ -662,7 +686,7 @@ public class DeliveryTests
 
         Action action = () => delivery.MarkSent(
             token,
-            changeSentAt ? sentAt.AddTicks(1) : sentAt,
+            changeSentAt ? sentAt.AddTicks(TimeSpan.TicksPerMicrosecond) : sentAt,
             Now.AddMinutes(10),
             changeSentAt ? "155" : changedMessageId);
 

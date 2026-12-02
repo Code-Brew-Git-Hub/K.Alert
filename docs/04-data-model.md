@@ -128,7 +128,7 @@ Backend создаёт команду и первую запись `TeamMember` 
 | `TeamId` | `uuid` | NOT NULL, FK → `Team.Id` | Команда, которой принадлежит канал. |
 | `Name` | `text` | NOT NULL | Название внутри K.Alert. При создании берётся из Telegram-группы; при редактировании — от 1 до 100 символов после удаления пробелов по краям. |
 | `Type` | `text` | NOT NULL | Тип канала. В первой версии используется `Telegram`. |
-| `Settings` | `jsonb` | NOT NULL | Настройки канала. Для Telegram содержат идентификатор группового чата. |
+| `Settings` | `jsonb` | NOT NULL | Настройки канала. Для Telegram это JSON-объект с полем `chatId`: строковое представление отрицательного 64-битного целого. |
 | `IsEnabled` | `boolean` | NOT NULL | Учитывать ли канал при создании новых заданий. |
 | `CreatedAt` | `timestamptz` | NOT NULL | Время создания. |
 | `DeletedAt` | `timestamptz` | NULL | Время логического удаления. |
@@ -228,7 +228,7 @@ API возвращает `chatId` строкой, а не внутренний `
 | `OccurrenceId` | `uuid` | NOT NULL, FK → `ReminderOccurrence.Id` | Срабатывание. |
 | `ChannelId` | `uuid` | NOT NULL, FK → `DeliveryChannel.Id` | Канал доставки. |
 | `ChannelTypeSnapshot` | `text` | NOT NULL | Тип канала при создании задания. |
-| `DestinationSnapshot` | `jsonb` | NOT NULL | Копия адреса и параметров доставки. |
+| `DestinationSnapshot` | `jsonb` | NOT NULL | Копия адреса и параметров доставки. Для Telegram применяется тот же формат `chatId`, что и в `Settings` канала. |
 | `Status` | `text` | NOT NULL | `Pending`, `Processing`, `RetryScheduled`, `Sent`, `Blocked` или `Cancelled`. |
 | `AttemptCount` | `integer` | NOT NULL, ≥ 0 | Количество выдач задания для попытки отправки. |
 | `NextAttemptAt` | `timestamptz` | NULL | Когда разрешена следующая попытка. |
@@ -250,7 +250,7 @@ API возвращает `chatId` строкой, а не внутренний `
 
 При выдаче через служебный API готовое задание атомарно переводится в `Processing`, получает новый UUID `ClaimToken` и `LeaseUntil` на 300 секунд вперёд. `AttemptCount` увеличивается на 1, `NextAttemptAt` очищается, `UpdatedAt` обновляется; `LastError` сохраняется до результата новой попытки. Для повторной выдачи `Processing` требуется истечение `LeaseUntil`. `Sent`, `Blocked` и `Cancelled` не выдаются.
 
-При принятии успешного результата `Status = Sent`, `SentAt` и `ExternalMessageId` сохраняются из запроса; `LastError`, `NextAttemptAt`, `LeaseUntil` очищаются. `ClaimToken` сохраняется как идентификатор принятой попытки, `AttemptCount` не меняется. `UpdatedAt` задаёт API. Точное повторное подтверждение того же результата не меняет запись и время хранения. Действующий захват требует `Processing` и неистёкшего `LeaseUntil`, поэтому сохранённый токен у `Sent` сам по себе не даёт права изменить результат. Дополнительная таблица результатов не добавляется.
+При принятии успешного результата устанавливается `Status = Sent`. `ExternalMessageId` сохраняется из запроса, а `SentAt` приводится к UTC с усечением до микросекунды перед записью и сравнением при повторе. `LastError`, `NextAttemptAt`, `LeaseUntil` очищаются. `ClaimToken` сохраняется как идентификатор принятой попытки, `AttemptCount` не меняется. `UpdatedAt` задаёт API. Точное повторное подтверждение того же результата не меняет запись и время хранения. Действующий захват требует `Processing` и неистёкшего `LeaseUntil`, поэтому сохранённый токен у `Sent` сам по себе не даёт права изменить результат. Дополнительная таблица результатов не добавляется.
 
 Для `RetryableFailure` записывается `RetryScheduled` и назначается `NextAttemptAt` от момента первого сохранения результата. Для `Blocked` записывается `Blocked` и очищается `NextAttemptAt`. Оба исхода сохраняют `ClaimToken`, `AttemptCount` и нормализованное описание в `LastError`, очищают `LeaseUntil` и обновляют `UpdatedAt`. Для повторного подтверждения используются сохранённые токен, статус и описание. При новой выдаче токен заменяется, при ручном возобновлении или отмене очищается.
 
