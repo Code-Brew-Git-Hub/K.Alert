@@ -191,6 +191,16 @@ public class CreateReminderTests
             return Task.FromResult(HasActiveChannel);
         }
 
+        public Task<Reminder?> GetNextDueForUpdateAsync(DateTimeOffset dueAt, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<DeliveryChannel>> ListActiveAsync(Guid id, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
         public Task AddAsync(Reminder reminder, CancellationToken cancellationToken)
         {
             Assert.That(transactionActive && teamLocked, Is.True);
