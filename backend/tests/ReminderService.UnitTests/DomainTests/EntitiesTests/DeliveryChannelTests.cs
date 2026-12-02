@@ -1,6 +1,7 @@
 using FluentAssertions;
 using ReminderService.Domain.Entities;
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.UnitTests.DomainTests.EntitiesTests;
 
@@ -136,35 +137,6 @@ public class DeliveryChannelTests
     }
 
     [Test]
-    public void ChangeSettings_ValidSettings_ReplacesSettingsWithoutTrimming()
-    {
-        var channel = CreateChannel();
-        const string newSettings = """  {"chatId":"-1009999999999"}  """;
-
-        channel.ChangeSettings(newSettings);
-
-        channel.Settings.Should().Be(newSettings);
-    }
-
-    [TestCase(null, TestName = "ChangeSettings_Null_ThrowsAndPreservesState")]
-    [TestCase("", TestName = "ChangeSettings_Empty_ThrowsAndPreservesState")]
-    [TestCase("   ", TestName = "ChangeSettings_Whitespace_ThrowsAndPreservesState")]
-    public void ChangeSettings_InvalidSettings_ThrowsAndPreservesState(
-        string? settings)
-    {
-        var channel = CreateChannel();
-        var expected = CreateChannel();
-
-        var action = () => channel.ChangeSettings(settings!);
-
-        action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName("settings");
-
-        channel.Should().BeEquivalentTo(expected);
-    }
-
-    [Test]
     public void Disable_EnabledChannel_DisablesChannel()
     {
         var channel = CreateChannel();
@@ -210,17 +182,15 @@ public class DeliveryChannelTests
     }
 
     [Test]
-    public void DisabledChannel_AllowsRenameAndSettingsChange()
+    public void DisabledChannel_AllowsRenameWithoutChangingDestination()
     {
         var channel = CreateChannel();
         channel.Disable();
-        const string newSettings = """{"chatId":"123"}""";
 
         channel.Rename("Новое название");
-        channel.ChangeSettings(newSettings);
 
         channel.Name.Should().Be("Новое название");
-        channel.Settings.Should().Be(newSettings);
+        channel.Settings.Should().Be(Settings);
         channel.IsEnabled.Should().BeFalse();
     }
 
@@ -282,7 +252,6 @@ public class DeliveryChannelTests
     }
 
     [TestCase("Rename")]
-    [TestCase("ChangeSettings")]
     [TestCase("Enable")]
     [TestCase("Disable")]
     public void Modify_DeletedChannel_ThrowsAndPreservesState(string operation)
@@ -297,16 +266,89 @@ public class DeliveryChannelTests
         Action action = operation switch
         {
             "Rename" => () => channel.Rename("Новое название"),
-            "ChangeSettings" => () =>
-                channel.ChangeSettings("""{"chatId":"123"}"""),
             "Enable" => () => channel.Enable(),
             "Disable" => () => channel.Disable(),
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
         };
 
-        action.Should().Throw<InvalidOperationException>();
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.DeliveryChannelDeleted);
 
         channel.Should().BeEquivalentTo(expected);
+    }
+
+    [Test]
+    public void Constructor_TelegramTitleLongerThanRenameLimit_PreservesTitle()
+    {
+        var title = new string('я', 128);
+
+        var channel = CreateChannel(title);
+
+        channel.Name.Should().Be(title);
+    }
+
+    [TestCase(1)]
+    [TestCase(100)]
+    public void Rename_ValidBoundaryLength_TrimsAndSavesName(int length)
+    {
+        var channel = CreateChannel();
+        var name = new string('я', length);
+
+        channel.Rename($"  {name}  ");
+
+        channel.Name.Should().Be(name);
+        channel.Settings.Should().Be(Settings);
+        channel.Type.Should().Be(ChannelType.Telegram);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Rename_TooLong_ThrowsAndPreservesState(bool disabled)
+    {
+        var channel = CreateChannel();
+        var expected = CreateChannel();
+        if (disabled)
+        {
+            channel.Disable();
+            expected.Disable();
+        }
+
+        Action action = () => channel.Rename(new string('я', 101));
+
+        action.Should().Throw<ArgumentException>().WithParameterName("name");
+        channel.Should().BeEquivalentTo(expected);
+    }
+
+    [Test]
+    public void Rename_UnchangedNormalizedName_PreservesState()
+    {
+        var channel = CreateChannel();
+        var expected = CreateChannel();
+
+        channel.Rename($"  {channel.Name}  ");
+
+        channel.Should().BeEquivalentTo(expected);
+    }
+
+    [Test]
+    public void Lifecycle_ChangesOnlyNameEnabledStateAndDeletionTime()
+    {
+        var channel = CreateChannel();
+        var deletedAt = CreatedAt.AddHours(1);
+
+        channel.Rename("Новое название");
+        channel.Disable();
+        channel.Enable();
+        channel.Delete(deletedAt);
+
+        channel.Id.Should().Be(ChannelId);
+        channel.TeamId.Should().Be(TeamId);
+        channel.Type.Should().Be(ChannelType.Telegram);
+        channel.Settings.Should().Be(Settings);
+        channel.CreatedAt.Should().Be(CreatedAt);
+        channel.Name.Should().Be("Новое название");
+        channel.IsEnabled.Should().BeFalse();
+        channel.DeletedAt.Should().Be(deletedAt);
     }
 
     private static DeliveryChannel CreateChannel(

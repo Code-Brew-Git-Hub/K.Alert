@@ -1,4 +1,5 @@
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.Domain.Entities;
 
@@ -54,15 +55,14 @@ public class DeliveryChannel
         EnsureNotDeleted();
         ValidateName(name);
 
-        Name = name.Trim();
-    }
+        var normalizedName = name.Trim();
 
-    public void ChangeSettings(string settings)
-    {
-        EnsureNotDeleted();
-        ValidateSettings(settings);
+        if (normalizedName.Length > 100)
+            throw new ArgumentException(
+                "Название канала не должно быть длиннее 100 символов.",
+                nameof(name));
 
-        Settings = settings;
+        Name = normalizedName;
     }
 
     public void Enable()
@@ -96,7 +96,8 @@ public class DeliveryChannel
     private void EnsureNotDeleted()
     {
         if (DeletedAt.HasValue)
-            throw new InvalidOperationException(
+            throw new DomainException(
+                DomainError.DeliveryChannelDeleted,
                 "Нельзя изменить удалённый канал.");
     }
 

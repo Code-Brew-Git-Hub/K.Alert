@@ -643,8 +643,8 @@ public class DeliveryTests
         Action action = () => SaveResult(
             delivery, changedOperation, token, Now.AddMinutes(10));
 
-        action.Should().Throw<DeliveryOperationException>()
-            .Which.Error.Should().Be(DeliveryError.ResultConflict);
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.DeliveryResultConflict);
         Snapshot(delivery).Should().BeEquivalentTo(before);
     }
 
@@ -666,8 +666,8 @@ public class DeliveryTests
             Now.AddMinutes(10),
             changeSentAt ? "155" : changedMessageId);
 
-        action.Should().Throw<DeliveryOperationException>()
-            .Which.Error.Should().Be(DeliveryError.ResultConflict);
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.DeliveryResultConflict);
         Snapshot(delivery).Should().BeEquivalentTo(before);
     }
 
@@ -682,8 +682,8 @@ public class DeliveryTests
         Action action = () => SaveResult(
             delivery, operation, token, Now.AddMinutes(10), error: "Другая ошибка");
 
-        action.Should().Throw<DeliveryOperationException>()
-            .Which.Error.Should().Be(DeliveryError.ResultConflict);
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.DeliveryResultConflict);
         Snapshot(delivery).Should().BeEquivalentTo(before);
     }
 
@@ -725,8 +725,8 @@ public class DeliveryTests
         Action action = () => SaveResult(
             delivery, operation, Guid.NewGuid(), Now.AddMinutes(10));
 
-        action.Should().Throw<DeliveryOperationException>()
-            .Which.Error.Should().Be(DeliveryError.ClaimMismatch);
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.DeliveryClaimMismatch);
         Snapshot(delivery).Should().BeEquivalentTo(before);
     }
 
@@ -746,8 +746,8 @@ public class DeliveryTests
 
         Action action = () => SaveResult(delivery, operation, token, now);
 
-        action.Should().Throw<DeliveryOperationException>()
-            .Which.Error.Should().Be(DeliveryError.ClaimExpired);
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.DeliveryClaimExpired);
         Snapshot(delivery).Should().BeEquivalentTo(before);
     }
 
@@ -787,8 +787,8 @@ public class DeliveryTests
 
         Action action = () => SaveResult(delivery, operation, token, Now.AddMinutes(3));
 
-        action.Should().Throw<DeliveryOperationException>()
-            .Which.Error.Should().Be(DeliveryError.ClaimMismatch);
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.DeliveryClaimMismatch);
         Snapshot(delivery).Should().BeEquivalentTo(before);
     }
 
@@ -804,8 +804,8 @@ public class DeliveryTests
 
         Action action = () => SaveResult(delivery, operation, token, Now.AddMinutes(6));
 
-        action.Should().Throw<DeliveryOperationException>()
-            .Which.Error.Should().Be(DeliveryError.ClaimMismatch);
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.DeliveryClaimMismatch);
         Snapshot(delivery).Should().BeEquivalentTo(before);
     }
 
@@ -888,8 +888,8 @@ public class DeliveryTests
             ? () => delivery.Resume(Now.AddMinutes(3))
             : () => delivery.Cancel(Now.AddMinutes(3));
 
-        action.Should().Throw<DeliveryOperationException>()
-            .Which.Error.Should().Be(DeliveryError.InvalidState);
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.InvalidDeliveryState);
         Snapshot(delivery).Should().BeEquivalentTo(before);
     }
 

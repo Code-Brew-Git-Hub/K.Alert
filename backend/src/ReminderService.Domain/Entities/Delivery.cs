@@ -87,8 +87,8 @@ public class Delivery
             && LeaseUntil.Value <= now;
 
         if (!isReady && !isLeaseExpired)
-            throw new DeliveryOperationException(
-                DeliveryError.InvalidState,
+            throw new DomainException(
+                DomainError.InvalidDeliveryState,
                 "Доставка пока недоступна для захвата.");
 
         if (ClaimToken == claimToken)
@@ -173,8 +173,8 @@ public class Delivery
         ValidateChangeTime(now);
 
         if (Status != DeliveryStatus.Blocked)
-            throw new DeliveryOperationException(
-                DeliveryError.InvalidState,
+            throw new DomainException(
+                DomainError.InvalidDeliveryState,
                 "Возобновить можно только заблокированную доставку.");
 
         Status = DeliveryStatus.Pending;
@@ -192,8 +192,8 @@ public class Delivery
             return;
 
         if (Status != DeliveryStatus.Blocked)
-            throw new DeliveryOperationException(
-                DeliveryError.InvalidState,
+            throw new DomainException(
+                DomainError.InvalidDeliveryState,
                 "Отменить можно только заблокированную доставку.");
 
         Status = DeliveryStatus.Cancelled;
@@ -214,8 +214,8 @@ public class Delivery
         ValidateId(claimToken, nameof(claimToken));
 
         if (ClaimToken != claimToken)
-            throw new DeliveryOperationException(
-                DeliveryError.ClaimMismatch,
+            throw new DomainException(
+                DomainError.DeliveryClaimMismatch,
                 "Токен захвата не соответствует текущему.");
 
         // Уже сохранённый результат распознаётся до проверки срока захвата.
@@ -232,21 +232,21 @@ public class Delivery
             if (matches)
                 return true;
 
-            throw new DeliveryOperationException(
-                DeliveryError.ResultConflict,
+            throw new DomainException(
+                DomainError.DeliveryResultConflict,
                 "Для этой попытки уже сохранён другой результат.");
         }
 
         if (Status != DeliveryStatus.Processing)
-            throw new DeliveryOperationException(
-                DeliveryError.InvalidState,
+            throw new DomainException(
+                DomainError.InvalidDeliveryState,
                 "Доставка не находится в обработке.");
 
         ValidateChangeTime(now);
 
         if (!LeaseUntil.HasValue || LeaseUntil.Value <= now)
-            throw new DeliveryOperationException(
-                DeliveryError.ClaimExpired,
+            throw new DomainException(
+                DomainError.DeliveryClaimExpired,
                 "Срок захвата доставки истёк.");
 
         return false;
