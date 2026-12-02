@@ -83,6 +83,77 @@ public class UserTests
         user.DisplayName.Should().Be(DisplayName);
     }
 
+    [TestCase(1, false)]
+    [TestCase(100, false)]
+    [TestCase(1, true)]
+    [TestCase(100, true)]
+    public void DisplayName_BoundaryLength_TrimsEdgesAndPreservesInnerSpaces(
+        int length,
+        bool rename)
+    {
+        var name = new string('я', length);
+        var user = rename
+            ? new User(UserId, DisplayName, CreatedAt)
+            : new User(UserId, $"  {name}  ", CreatedAt);
+
+        if (rename)
+            user.Rename($"  {name}  ");
+
+        user.DisplayName.Should().Be(name);
+        user.Id.Should().Be(UserId);
+        user.CreatedAt.Should().Be(CreatedAt);
+    }
+
+    [Test]
+    public void DisplayName_TooLong_ThrowsAndPreservesUser()
+    {
+        var name = new string('я', 101);
+        Action create = () => new User(UserId, name, CreatedAt);
+        create.Should().Throw<ArgumentException>().WithParameterName("displayName");
+
+        var user = new User(UserId, DisplayName, CreatedAt);
+        Action rename = () => user.Rename(name);
+
+        rename.Should().Throw<ArgumentException>().WithParameterName("displayName");
+        user.DisplayName.Should().Be(DisplayName);
+        user.Id.Should().Be(UserId);
+        user.CreatedAt.Should().Be(CreatedAt);
+    }
+
+    [TestCase("\n")]
+    [TestCase("\r")]
+    [TestCase("\r\n")]
+    [TestCase("\t")]
+    [TestCase("\0")]
+    [TestCase("\u001b")]
+    [TestCase("\u007f")]
+    [TestCase("\u0085")]
+    [TestCase("\u2028")]
+    [TestCase("\u2029")]
+    public void DisplayName_ControlCharacterOrLineBreak_ThrowsAndPreservesUser(string separator)
+    {
+        var name = $"Иван{separator}Петров";
+        Action create = () => new User(UserId, name, CreatedAt);
+        create.Should().Throw<ArgumentException>().WithParameterName("displayName");
+
+        var user = new User(UserId, DisplayName, CreatedAt);
+        Action rename = () => user.Rename(name);
+
+        rename.Should().Throw<ArgumentException>().WithParameterName("displayName");
+        user.DisplayName.Should().Be(DisplayName);
+    }
+
+    [Test]
+    public void DisplayName_PrintableUnicodeAndInternalSpaces_ArePreserved()
+    {
+        const string name = "Иван  Петров 👨‍💻";
+        var user = new User(UserId, $"  {name}  ", CreatedAt);
+
+        user.DisplayName.Should().Be(name);
+        user.Rename($"  {name}  ");
+        user.DisplayName.Should().Be(name);
+    }
+
     [TestCase("Ivan", "Ivan")]
     [TestCase(" Ivan ", "Ivan")]
     [TestCase("  Ivan", "Ivan")]

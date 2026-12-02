@@ -33,5 +33,10 @@ public class Team
             throw new ArgumentException(
                 "Название команды не должно быть пустым.",
                 nameof(name));
+
+        if (name.Trim().Length > 100)
+            throw new ArgumentException(
+                "Название команды не должно быть длиннее 100 символов.",
+                nameof(name));
     }
 }
