@@ -1,0 +1,8 @@
+namespace ReminderService.Application.Errors;
+
+public enum ApplicationError
+{
+    TeamNotFound,
+    NoActiveChannels,
+    ValidationError
+}
