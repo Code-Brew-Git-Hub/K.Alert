@@ -6,5 +6,8 @@ public enum DomainError
     DeliveryClaimMismatch,
     DeliveryClaimExpired,
     DeliveryResultConflict,
-    DeliveryChannelDeleted
+    DeliveryChannelDeleted,
+    InvitationAlreadyAccepted,
+    InvitationRevoked,
+    InvitationExpired
 }

@@ -33,5 +33,18 @@ public class User
             throw new ArgumentException(
                 "Имя пользователя не должно быть пустым.",
                 nameof(displayName));
+
+        var normalizedName = displayName.Trim();
+
+        if (normalizedName.Length > 100)
+            throw new ArgumentException(
+                "Имя пользователя не должно быть длиннее 100 символов.",
+                nameof(displayName));
+
+        if (normalizedName.Any(character =>
+                char.IsControl(character) || character is '\u2028' or '\u2029'))
+            throw new ArgumentException(
+                "Имя пользователя не должно содержать переносы строк или управляющие символы.",
+                nameof(displayName));
     }
 }

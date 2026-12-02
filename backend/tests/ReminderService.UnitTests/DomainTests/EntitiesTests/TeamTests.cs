@@ -83,6 +83,52 @@ public class TeamTests
         team.Name.Should().Be(Name);
     }
 
+    [TestCase(1, false)]
+    [TestCase(100, false)]
+    [TestCase(1, true)]
+    [TestCase(100, true)]
+    public void Name_BoundaryLength_IsCheckedAfterTrimming(int length, bool rename)
+    {
+        var name = new string('я', length);
+        var team = rename
+            ? new Team(TeamId, Name, CreatedAt)
+            : new Team(TeamId, $"  {name}  ", CreatedAt);
+
+        if (rename)
+            team.Rename($"  {name}  ");
+
+        team.Name.Should().Be(name);
+        team.Id.Should().Be(TeamId);
+        team.CreatedAt.Should().Be(CreatedAt);
+    }
+
+    [Test]
+    public void Name_TooLong_ThrowsAndPreservesTeam()
+    {
+        var name = new string('я', 101);
+        Action create = () => new Team(TeamId, name, CreatedAt);
+        create.Should().Throw<ArgumentException>().WithParameterName("name");
+
+        var team = new Team(TeamId, Name, CreatedAt);
+        Action rename = () => team.Rename(name);
+
+        rename.Should().Throw<ArgumentException>().WithParameterName("name");
+        team.Name.Should().Be(Name);
+        team.Id.Should().Be(TeamId);
+        team.CreatedAt.Should().Be(CreatedAt);
+    }
+
+    [Test]
+    public void Name_InternalSpaces_ArePreserved()
+    {
+        const string name = "Команда  разработки";
+        var team = new Team(TeamId, $"  {name}  ", CreatedAt);
+
+        team.Name.Should().Be(name);
+        team.Rename($"  {name}  ");
+        team.Name.Should().Be(name);
+    }
+
     [TestCase("Backend-2", "Backend-2")]
     [TestCase(" Backend-2 ", "Backend-2")]
     [TestCase("  Backend-2", "Backend-2")]
