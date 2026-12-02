@@ -1,3 +1,6 @@
+using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
+
 namespace ReminderService.Domain.Entities;
 
 public class TelegramChatConnectionRequest
@@ -80,18 +83,21 @@ public class TelegramChatConnectionRequest
         if (CompletedAt.HasValue)
         {
             if (ChannelId != channelId)
-                throw new InvalidOperationException(
+                throw new DomainException(
+                    DomainError.ConnectionRequestAlreadyCompleted,
                     "Запрос уже завершён с другим каналом.");
 
             return;
         }
 
         if (completedAt >= ExpiresAt)
-            throw new InvalidOperationException(
+            throw new DomainException(
+                DomainError.ConnectionRequestExpired,
                 "Срок действия запроса подключения истёк.");
 
         if (!ChatId.HasValue)
-            throw new InvalidOperationException(
+            throw new DomainException(
+                DomainError.ChatNotSelected,
                 "Перед завершением подключения необходимо выбрать группу.");
 
         CompletedAt = completedAt;

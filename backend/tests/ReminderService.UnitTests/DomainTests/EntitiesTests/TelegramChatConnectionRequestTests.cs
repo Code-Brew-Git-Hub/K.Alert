@@ -1,5 +1,7 @@
 using FluentAssertions;
 using ReminderService.Domain.Entities;
+using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.UnitTests.DomainTests.EntitiesTests;
 
@@ -356,16 +358,17 @@ public class TelegramChatConnectionRequestTests
         var action = () =>
             request.Complete(ChannelId, CreatedAt.AddMinutes(1));
 
-        action.Should().Throw<InvalidOperationException>();
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.ChatNotSelected);
 
         request.ChannelId.Should().BeNull();
         request.CompletedAt.Should().BeNull();
     }
 
     [TestCase(0,
-        TestName = "Complete_AtExpiration_ThrowsInvalidOperationException")]
+        TestName = "Complete_AtExpiration_ThrowsConnectionRequestExpired")]
     [TestCase(1,
-        TestName = "Complete_AfterExpiration_ThrowsInvalidOperationException")]
+        TestName = "Complete_AfterExpiration_ThrowsConnectionRequestExpired")]
     public void Complete_ExpiredRequest_ThrowsAndPreservesState(
         int secondsAfterExpiration)
     {
@@ -375,7 +378,8 @@ public class TelegramChatConnectionRequestTests
             ChannelId,
             request.ExpiresAt.AddSeconds(secondsAfterExpiration));
 
-        action.Should().Throw<InvalidOperationException>();
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.ConnectionRequestExpired);
 
         request.ChannelId.Should().BeNull();
         request.CompletedAt.Should().BeNull();
@@ -412,7 +416,8 @@ public class TelegramChatConnectionRequestTests
             AnotherChannelId,
             CreatedAt.AddMinutes(2));
 
-        action.Should().Throw<InvalidOperationException>();
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.ConnectionRequestAlreadyCompleted);
 
         request.ChannelId.Should().Be(ChannelId);
         request.CompletedAt.Should().Be(completedAt);

@@ -1,4 +1,5 @@
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 using ReminderService.Domain.Scheduling;
 
 namespace ReminderService.Domain.Entities;
@@ -147,6 +148,7 @@ public class Reminder
 
     public void Pause(DateTimeOffset updatedAt)
     {
+        EnsureNotDeleted();
         EnsureScheduleEditable();
         ValidateChangeTime(updatedAt);
 
@@ -161,17 +163,20 @@ public class Reminder
 
     public void Resume(DateTimeOffset updatedAt)
     {
+        EnsureNotDeleted();
         ValidateChangeTime(updatedAt);
 
         if (Status == ReminderStatus.Active)
             return;
 
         if (Status != ReminderStatus.Paused)
-            throw new InvalidOperationException(
+            throw new DomainException(
+                DomainError.InvalidReminderState,
                 "Возобновить можно только напоминание на паузе.");
 
         var nextOccurrenceAt = ScheduleCalculator.FindAfter(GetSchedule(), updatedAt)
-                               ?? throw new InvalidOperationException(
+                               ?? throw new DomainException(
+                                   DomainError.NoFutureOccurrences,
                                    "В расписании нет будущих срабатываний.");
 
         NextOccurrenceAt = nextOccurrenceAt;
@@ -182,15 +187,18 @@ public class Reminder
 
     public void AdvanceSchedule(DateTimeOffset updatedAt)
     {
+        EnsureNotDeleted();
         if (Status != ReminderStatus.Active)
-            throw new InvalidOperationException(
+            throw new DomainException(
+                DomainError.InvalidReminderState,
                 "Продвинуть можно только активное расписание.");
 
         ValidateChangeTime(updatedAt);
 
         var currentOccurrenceAt = NextOccurrenceAt!.Value;
         if (updatedAt < currentOccurrenceAt)
-            throw new InvalidOperationException(
+            throw new DomainException(
+                DomainError.InvalidReminderState,
                 "Время текущего срабатывания ещё не наступило.");
 
         var schedule = new ReminderSchedule(
@@ -225,7 +233,8 @@ public class Reminder
     private void EnsureNotDeleted()
     {
         if (Status == ReminderStatus.Deleted)
-            throw new InvalidOperationException(
+            throw new DomainException(
+                DomainError.ReminderDeleted,
                 "Нельзя изменить удалённое напоминание.");
     }
 
@@ -260,7 +269,8 @@ public class Reminder
     private void EnsureScheduleEditable()
     {
         if (Status is not (ReminderStatus.Active or ReminderStatus.Paused))
-            throw new InvalidOperationException(
+            throw new DomainException(
+                DomainError.InvalidReminderState,
                 "Операция доступна только для активного напоминания " +
                 "или напоминания на паузе.");
     }

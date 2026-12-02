@@ -1,6 +1,7 @@
 using FluentAssertions;
 using ReminderService.Domain.Entities;
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.UnitTests.DomainTests.EntitiesTests;
 
@@ -372,7 +373,8 @@ public class ReminderTests
 
         var action = () => reminder.Resume(updatedAt);
 
-        action.Should().Throw<InvalidOperationException>();
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.NoFutureOccurrences);
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
 
@@ -414,7 +416,8 @@ public class ReminderTests
 
         var action = () => reminder.AdvanceSchedule(FirstOccurrenceAt.AddTicks(-1));
 
-        action.Should().Throw<InvalidOperationException>();
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.InvalidReminderState);
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
 
@@ -507,7 +510,11 @@ public class ReminderTests
             operation,
             CreatedAt.AddDays(1));
 
-        action.Should().Throw<InvalidOperationException>();
+        var expectedError = status == ReminderStatus.Deleted
+            ? DomainError.ReminderDeleted
+            : DomainError.InvalidReminderState;
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(expectedError);
 
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
@@ -752,7 +759,8 @@ public class ReminderTests
 
         Action action = () => reminder.Resume(FirstOccurrenceAt);
 
-        action.Should().Throw<InvalidOperationException>();
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.NoFutureOccurrences);
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
 

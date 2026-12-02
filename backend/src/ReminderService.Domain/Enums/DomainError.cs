@@ -9,5 +9,11 @@ public enum DomainError
     DeliveryChannelDeleted,
     InvitationAlreadyAccepted,
     InvitationRevoked,
-    InvitationExpired
+    InvitationExpired,
+    InvalidReminderState,
+    ReminderDeleted,
+    NoFutureOccurrences,
+    ConnectionRequestExpired,
+    ChatNotSelected,
+    ConnectionRequestAlreadyCompleted
 }
