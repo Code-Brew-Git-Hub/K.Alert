@@ -262,6 +262,9 @@ public class ClaimDeliveriesTests
             }
         }
 
+        public Task<Delivery?> GetForUpdateAsync(Guid deliveryId, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
         public Task<IReadOnlyList<DeliveryForClaim>> ListReadyForUpdateAsync(
             DateTimeOffset readyAt, int maxCount, CancellationToken cancellationToken)
         {

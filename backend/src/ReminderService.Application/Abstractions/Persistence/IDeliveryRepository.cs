@@ -4,6 +4,11 @@ namespace ReminderService.Application.Abstractions.Persistence;
 
 public interface IDeliveryRepository
 {
+    // Возвращает отслеживаемую доставку с блокировкой строки в общей транзакции.
+    // Блокировка согласована с выдачей заданий и ручным изменением доставки.
+    // Возвращает актуальное состояние независимо от статуса и срока захвата.
+    Task<Delivery?> GetForUpdateAsync(Guid deliveryId, CancellationToken cancellationToken);
+
     // Возвращает до maxCount отслеживаемых доставок со снимками срабатываний.
     // Pending/RetryScheduled: NextAttemptAt <= readyAt. Processing: LeaseUntil <= readyAt.
     // Сортировка ScheduledAt ASC, Delivery.Id ASC. Блокирует только строки доставок
