@@ -281,6 +281,9 @@ public class ProcessDueRemindersTests
             return Task.CompletedTask;
         }
 
+        public Task<IReadOnlyList<DeliveryForClaim>> ListReadyForUpdateAsync(
+            DateTimeOffset readyAt, int maxCount, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task AddAsync(Delivery delivery, CancellationToken cancellationToken)
         {
             Assert.That(transactionActive, Is.True);
