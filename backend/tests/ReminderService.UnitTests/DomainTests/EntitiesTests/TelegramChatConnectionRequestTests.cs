@@ -365,24 +365,18 @@ public class TelegramChatConnectionRequestTests
         request.CompletedAt.Should().BeNull();
     }
 
-    [TestCase(0,
-        TestName = "Complete_AtExpiration_ThrowsConnectionRequestExpired")]
-    [TestCase(1,
-        TestName = "Complete_AfterExpiration_ThrowsConnectionRequestExpired")]
-    public void Complete_ExpiredRequest_ThrowsAndPreservesState(
+    [TestCase(0, TestName = "Complete_AtExpiration_SavesCompletion")]
+    [TestCase(1, TestName = "Complete_AfterExpiration_SavesCompletion")]
+    public void Complete_AtOrAfterExpiration_SavesCompletion(
         int secondsAfterExpiration)
     {
         var request = CreateRequestWithSelectedChat();
+        var completedAt = request.ExpiresAt.AddSeconds(secondsAfterExpiration);
 
-        var action = () => request.Complete(
-            ChannelId,
-            request.ExpiresAt.AddSeconds(secondsAfterExpiration));
+        request.Complete(ChannelId, completedAt);
 
-        action.Should().Throw<DomainException>()
-            .Which.Error.Should().Be(DomainError.ConnectionRequestExpired);
-
-        request.ChannelId.Should().BeNull();
-        request.CompletedAt.Should().BeNull();
+        request.ChannelId.Should().Be(ChannelId);
+        request.CompletedAt.Should().Be(completedAt);
         request.ChatId.Should().Be(ChatId);
     }
 
