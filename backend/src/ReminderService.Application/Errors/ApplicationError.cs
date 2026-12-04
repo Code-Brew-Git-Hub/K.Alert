@@ -6,5 +6,6 @@ public enum ApplicationError
     NoActiveChannels,
     ValidationError,
     DeliveryNotFound,
-    OccurrenceNotFound
+    OccurrenceNotFound,
+    ReminderNotFound
 }
