@@ -258,6 +258,9 @@ public class ProcessDueRemindersTests
             }
         }
 
+        Task<Reminder?> IReminderRepository.GetForTeamUpdateAsync(
+            Guid teamId, Guid reminderId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<Reminder?> GetNextDueForUpdateAsync(DateTimeOffset dueAt, CancellationToken cancellationToken)
         {
             Assert.That(transactionActive, Is.True);

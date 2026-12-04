@@ -4,6 +4,11 @@ namespace ReminderService.Application.Abstractions.Persistence;
 
 public interface IReminderRepository
 {
+    // Возвращает отслеживаемое неудалённое напоминание указанной команды
+    // с блокировкой строки до конца транзакции. После получения блокировки
+    // состояние перечитывается. Блокировка согласована с планировщиком.
+    Task<Reminder?> GetForTeamUpdateAsync(Guid teamId, Guid reminderId, CancellationToken cancellationToken);
+
     // Возвращает отслеживаемую сущность в текущей транзакции.
     // Выборка Active с NextOccurrenceAt <= dueAt, сортировка NextOccurrenceAt, Id.
     // Блокирует строку до завершения транзакции, пропускает занятые строки

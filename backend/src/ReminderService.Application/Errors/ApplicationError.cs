@@ -7,5 +7,6 @@ public enum ApplicationError
     ValidationError,
     DeliveryNotFound,
     OccurrenceNotFound,
-    ReminderNotFound
+    ReminderNotFound,
+    VersionConflict
 }

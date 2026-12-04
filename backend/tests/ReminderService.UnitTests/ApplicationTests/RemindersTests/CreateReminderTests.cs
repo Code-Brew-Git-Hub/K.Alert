@@ -191,6 +191,9 @@ public class CreateReminderTests
             return Task.FromResult(HasActiveChannel);
         }
 
+        public Task<Reminder?> GetForTeamUpdateAsync(
+            Guid teamId, Guid reminderId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<Reminder?> GetNextDueForUpdateAsync(DateTimeOffset dueAt, CancellationToken cancellationToken)
         {
             throw new NotSupportedException();
