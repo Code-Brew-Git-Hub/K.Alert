@@ -12,5 +12,7 @@ public enum ApplicationError
     Forbidden,
     TeamMemberNotFound,
     LastOwner,
-    UseLeaveEndpoint
+    UseLeaveEndpoint,
+    InvitationNotFound,
+    AlreadyTeamMember
 }
