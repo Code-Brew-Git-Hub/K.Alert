@@ -283,6 +283,13 @@ public class OccurrenceHistoryTests
 
     private sealed class Storage : IOccurrenceHistoryReader, ITeamRepository, ITeamMemberRepository, ITransactionRunner
     {
+        public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+        public Task<int> CountOwnersAsync(Guid teamId, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+        public Task RemoveAsync(TeamMember member, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
         public Task AddAsync(Team entity, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         public Task AddAsync(TeamMember entity, CancellationToken cancellationToken) => throw new NotSupportedException();

@@ -8,5 +8,9 @@ public enum ApplicationError
     DeliveryNotFound,
     OccurrenceNotFound,
     ReminderNotFound,
-    VersionConflict
+    VersionConflict,
+    Forbidden,
+    TeamMemberNotFound,
+    LastOwner,
+    UseLeaveEndpoint
 }

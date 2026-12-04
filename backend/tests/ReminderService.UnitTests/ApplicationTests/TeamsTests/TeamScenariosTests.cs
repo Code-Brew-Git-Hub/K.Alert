@@ -213,6 +213,13 @@ public class TeamScenariosTests
 
     private sealed class Storage : ITeamRepository, ITeamMemberRepository, ITeamReader, ITransactionRunner
     {
+        public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+        public Task<int> CountOwnersAsync(Guid teamId, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+        public Task RemoveAsync(TeamMember member, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
         public List<Team> Teams { get; } = [];
         public List<TeamMember> Members { get; } = [];
         public int TransactionCount { get; private set; }
