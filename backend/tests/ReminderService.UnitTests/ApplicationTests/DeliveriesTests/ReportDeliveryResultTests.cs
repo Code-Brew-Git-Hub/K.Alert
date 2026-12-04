@@ -266,6 +266,9 @@ public class ReportDeliveryResultTests
             }
         }
 
+        public Task<DeliveryForManagement?> GetForTeamUpdateAsync(
+            Guid teamId, Guid deliveryId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Task<Delivery?> GetForUpdateAsync(Guid deliveryId, CancellationToken cancellationToken)
         {
             Assert.That(transactionActive, Is.True);
