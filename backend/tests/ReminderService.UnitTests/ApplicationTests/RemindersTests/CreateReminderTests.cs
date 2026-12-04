@@ -192,7 +192,7 @@ public class CreateReminderTests
         }
 
         public Task<Reminder?> GetForTeamUpdateAsync(
-            Guid teamId, Guid reminderId, CancellationToken cancellationToken) => throw new NotSupportedException();
+            Guid teamId, Guid reminderId, CancellationToken cancellationToken, bool includeDeleted) => throw new NotSupportedException();
 
         public Task<Reminder?> GetNextDueForUpdateAsync(DateTimeOffset dueAt, CancellationToken cancellationToken)
         {

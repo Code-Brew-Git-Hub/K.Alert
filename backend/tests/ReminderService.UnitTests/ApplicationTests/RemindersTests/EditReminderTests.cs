@@ -317,13 +317,13 @@ public class EditReminderTests
             return Task.FromResult(IsMember);
         }
 
-        public Task<Reminder?> GetForTeamUpdateAsync(Guid teamId, Guid reminderId, CancellationToken cancellationToken)
+        public Task<Reminder?> GetForTeamUpdateAsync(Guid teamId, Guid reminderId, CancellationToken cancellationToken, bool includeDeleted)
         {
             Assert.That(transactionActive && teamLocked && IsMember, Is.True);
             Assert.That(teamId, Is.EqualTo(lockedTeam));
             ReminderRead = true;
             return Task.FromResult(working?.TeamId == teamId && working.Id == reminderId
-                && working.Status != ReminderStatus.Deleted ? working : null);
+                && (includeDeleted || working.Status != ReminderStatus.Deleted) ? working : null);
         }
 
         public Task<bool> HasActiveAsync(Guid teamId, CancellationToken cancellationToken)
