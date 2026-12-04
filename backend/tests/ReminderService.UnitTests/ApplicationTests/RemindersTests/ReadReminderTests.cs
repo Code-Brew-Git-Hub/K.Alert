@@ -248,6 +248,10 @@ public class ReadReminderTests
 
     private sealed class Storage : IReminderReader, ITeamRepository, ITeamMemberRepository, ITransactionRunner
     {
+        public Task AddAsync(Team entity, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public List<Reminder> Reminders { get; } = [];
         public bool TeamExists { get; set; } = true;
         public bool IsMember { get; set; } = true;

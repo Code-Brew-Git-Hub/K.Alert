@@ -231,6 +231,10 @@ public class ManageBlockedDeliveryTests
 
     private sealed class Storage : ITeamRepository, ITeamMemberRepository, IDeliveryRepository, ITransactionRunner
     {
+        public Task AddAsync(Team entity, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Delivery? Saved { get; set; }
         public Guid DeliveryTeamId { get; set; }
         public DeliveryChannel? SourceChannel { get; set; }

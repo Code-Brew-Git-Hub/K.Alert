@@ -283,6 +283,10 @@ public class OccurrenceHistoryTests
 
     private sealed class Storage : IOccurrenceHistoryReader, ITeamRepository, ITeamMemberRepository, ITransactionRunner
     {
+        public Task AddAsync(Team entity, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public List<StoredOccurrence> Entries { get; } = [];
         public bool TeamExists { get; set; } = true;
         public bool IsMember { get; set; } = true;

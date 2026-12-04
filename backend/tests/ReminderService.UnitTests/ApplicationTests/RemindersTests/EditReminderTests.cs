@@ -267,6 +267,10 @@ public class EditReminderTests
     private sealed class Storage : IReminderRepository, IDeliveryChannelRepository,
         ITeamRepository, ITeamMemberRepository, ITransactionRunner
     {
+        public Task AddAsync(Team entity, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken) => throw new NotSupportedException();
+
         public Reminder? Saved { get; set; }
         public bool IsMember { get; set; } = true;
         public bool HasActiveChannel { get; set; } = true;
