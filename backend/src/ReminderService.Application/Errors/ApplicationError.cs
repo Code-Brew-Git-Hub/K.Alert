@@ -5,5 +5,6 @@ public enum ApplicationError
     TeamNotFound,
     NoActiveChannels,
     ValidationError,
-    DeliveryNotFound
+    DeliveryNotFound,
+    OccurrenceNotFound
 }
