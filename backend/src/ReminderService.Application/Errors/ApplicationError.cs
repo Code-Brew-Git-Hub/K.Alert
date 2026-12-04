@@ -14,5 +14,6 @@ public enum ApplicationError
     LastOwner,
     UseLeaveEndpoint,
     InvitationNotFound,
-    AlreadyTeamMember
+    AlreadyTeamMember,
+    ChannelNotFound
 }

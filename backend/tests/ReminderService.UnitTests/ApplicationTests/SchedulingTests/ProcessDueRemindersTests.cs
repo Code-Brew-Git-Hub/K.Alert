@@ -269,6 +269,10 @@ public class ProcessDueRemindersTests
                 .OrderBy(x => x.NextOccurrenceAt).ThenBy(x => x.Id).FirstOrDefault());
         }
 
+        Task<DeliveryChannel?> IDeliveryChannelRepository.GetForTeamUpdateAsync(
+            Guid teamId, Guid channelId, CancellationToken cancellationToken, bool includeDeleted) =>
+            throw new NotSupportedException();
+
         public Task<IReadOnlyList<DeliveryChannel>> ListActiveAsync(Guid teamId, CancellationToken cancellationToken)
         {
             Assert.That(transactionActive, Is.True);

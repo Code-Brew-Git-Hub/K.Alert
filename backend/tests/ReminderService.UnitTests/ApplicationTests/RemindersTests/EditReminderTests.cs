@@ -347,6 +347,10 @@ public class EditReminderTests
 
         public Task AddAsync(Reminder reminder, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Reminder?> GetNextDueForUpdateAsync(DateTimeOffset dueAt, CancellationToken cancellationToken) => throw new NotSupportedException();
+        Task<DeliveryChannel?> IDeliveryChannelRepository.GetForTeamUpdateAsync(
+            Guid teamId, Guid channelId, CancellationToken cancellationToken, bool includeDeleted) =>
+            throw new NotSupportedException();
+
         public Task<IReadOnlyList<DeliveryChannel>> ListActiveAsync(Guid teamId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         private static Reminder Copy(Reminder source)

@@ -210,6 +210,10 @@ public class CreateReminderTests
             throw new NotSupportedException();
         }
 
+        Task<DeliveryChannel?> IDeliveryChannelRepository.GetForTeamUpdateAsync(
+            Guid teamId, Guid channelId, CancellationToken cancellationToken, bool includeDeleted) =>
+            throw new NotSupportedException();
+
         public Task<IReadOnlyList<DeliveryChannel>> ListActiveAsync(Guid id, CancellationToken cancellationToken)
         {
             throw new NotSupportedException();
