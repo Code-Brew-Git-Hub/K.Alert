@@ -15,5 +15,10 @@ public enum ApplicationError
     UseLeaveEndpoint,
     InvitationNotFound,
     AlreadyTeamMember,
-    ChannelNotFound
+    ChannelNotFound,
+    ConnectionRequestNotFound,
+    ConnectionRequestExpired,
+    ChatNotSelected,
+    TelegramChatUnavailable,
+    TelegramTemporarilyUnavailable
 }
