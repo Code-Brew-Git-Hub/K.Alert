@@ -20,5 +20,8 @@ public enum ApplicationError
     ConnectionRequestExpired,
     ChatNotSelected,
     TelegramChatUnavailable,
-    TelegramTemporarilyUnavailable
+    TelegramTemporarilyUnavailable,
+    EmailAlreadyExists,
+    InvalidCredentials,
+    Unauthorized
 }
