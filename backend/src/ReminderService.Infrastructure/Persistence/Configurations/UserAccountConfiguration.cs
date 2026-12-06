@@ -6,6 +6,7 @@ namespace ReminderService.Infrastructure.Persistence.Configurations;
 
 internal sealed class UserAccountConfiguration : IEntityTypeConfiguration<UserAccount>
 {
+    internal const string UniqueEmailIndex = "ux_user_accounts_email";
     internal const string EmailCollation = "email_case_insensitive";
 
     public void Configure(EntityTypeBuilder<UserAccount> builder)
@@ -18,6 +19,6 @@ internal sealed class UserAccountConfiguration : IEntityTypeConfiguration<UserAc
 
         builder.HasOne<User>().WithOne().HasForeignKey<UserAccount>(account => account.UserId)
             .OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(account => account.Email).HasDatabaseName("ux_user_accounts_email").IsUnique();
+        builder.HasIndex(account => account.Email).HasDatabaseName(UniqueEmailIndex).IsUnique();
     }
 }

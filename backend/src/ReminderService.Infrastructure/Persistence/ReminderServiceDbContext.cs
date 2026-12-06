@@ -12,6 +12,13 @@ internal sealed class ReminderServiceDbContext(DbContextOptions<ReminderServiceD
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<Team> Teams => Set<Team>();
     public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
+    public DbSet<TeamInvitation> TeamInvitations => Set<TeamInvitation>();
+
+    internal void RequireTransaction()
+    {
+        if (Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Row locking requires an active transaction.");
+    }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -31,6 +38,7 @@ internal sealed class ReminderServiceDbContext(DbContextOptions<ReminderServiceD
         modelBuilder.ApplyConfiguration(new UserSessionConfiguration());
         modelBuilder.ApplyConfiguration(new TeamConfiguration());
         modelBuilder.ApplyConfiguration(new TeamMemberConfiguration());
+        modelBuilder.ApplyConfiguration(new TeamInvitationConfiguration());
     }
 
     private sealed class UtcDateTimeOffsetConverter()
