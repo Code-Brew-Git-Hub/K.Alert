@@ -1638,7 +1638,7 @@ GET /api/v1/teams/{teamId}/reminders?page=1&pageSize=20&status=Active&search=с�
 | Текущее состояние | Результат |
 | --- | --- |
 | `Active` | Новое расписание, пересчитанный ближайший срок, состояние `Active`. |
-| `Paused` | Новое расписание, состояние `Paused`; до возобновления срабатывания не создаются. |
+| `Paused` | Новое расписание, состояние `Paused`, `nextOccurrenceAt: null` до возобновления. |
 | `Completed` | Новое расписание и переход в `Active`. |
 | `Deleted` | `404 reminder_not_found`. |
 
