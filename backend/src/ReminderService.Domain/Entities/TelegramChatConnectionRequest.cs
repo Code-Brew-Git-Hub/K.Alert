@@ -74,15 +74,12 @@ public class TelegramChatConnectionRequest
         ChatTitle = chatTitle;
     }
 
-    public void Complete(Guid channelId, DateTimeOffset completedAt) =>
-        Complete(channelId, completedAt, completedAt);
-
-    public void Complete(Guid channelId, DateTimeOffset probeStartedAt, DateTimeOffset completedAt)
+    // Сохраняет подтверждённый результат тестовой отправки. Срок ссылки проверяется до её начала.
+    public void Complete(Guid channelId, DateTimeOffset completedAt)
     {
         ValidateId(channelId, nameof(channelId));
         ValidateActionTime(completedAt, nameof(completedAt));
 
-        // Успешный результат сохраняется и после истечения ссылки.
         if (CompletedAt.HasValue)
         {
             if (ChannelId != channelId)
@@ -92,17 +89,6 @@ public class TelegramChatConnectionRequest
 
             return;
         }
-
-        ValidateActionTime(probeStartedAt, nameof(probeStartedAt));
-        if (completedAt < probeStartedAt)
-            throw new ArgumentException(
-                "Дата завершения не может быть раньше начала тестовой отправки.",
-                nameof(completedAt));
-
-        if (probeStartedAt >= ExpiresAt)
-            throw new DomainException(
-                DomainError.ConnectionRequestExpired,
-                "Срок действия запроса подключения истёк.");
 
         if (!ChatId.HasValue)
             throw new DomainException(

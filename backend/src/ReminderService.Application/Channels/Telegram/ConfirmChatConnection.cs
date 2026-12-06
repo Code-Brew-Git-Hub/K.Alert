@@ -62,7 +62,7 @@ public sealed class ConfirmChatConnection(
                     await channels.AddAsync(channel, token);
                 }
 
-                request.Complete(channel.Id, probeStartedAt, completedAt);
+                request.Complete(channel.Id, completedAt);
                 return channel.Id;
             }, ct);
         }, cancellationToken);
