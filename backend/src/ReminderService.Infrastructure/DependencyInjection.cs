@@ -1,5 +1,5 @@
 namespace ReminderService.Infrastructure;
 
-public class Class1
+public static class DependencyInjection
 {
 }
