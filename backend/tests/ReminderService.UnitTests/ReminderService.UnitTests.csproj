@@ -23,6 +23,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\src\ReminderService.Domain\ReminderService.Domain.csproj"/>
+        <ProjectReference Include="..\..\src\ReminderService.Application\ReminderService.Application.csproj"/>
     </ItemGroup>
 
 </Project>

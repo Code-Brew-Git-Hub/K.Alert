@@ -22,9 +22,10 @@ public sealed record ReminderSchedule(
                 "Часовой пояс не должен быть пустым.",
                 nameof(timeZoneId));
 
-        if (!TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var timeZone))
+        if (!TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var timeZone)
+            || !timeZone.HasIanaId)
             throw new ArgumentException(
-                "Указан неизвестный или недоступный часовой пояс.",
+                "Укажите поддерживаемый идентификатор часового пояса IANA.",
                 nameof(timeZoneId));
 
         if (!Enum.IsDefined(repeatUnit))

@@ -1,3 +1,6 @@
+using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
+
 namespace ReminderService.Domain.Entities;
 
 public class TeamInvitation
@@ -7,8 +10,7 @@ public class TeamInvitation
         Guid teamId,
         string tokenHash,
         Guid createdByUserId,
-        DateTimeOffset createdAt,
-        DateTimeOffset expiresAt)
+        DateTimeOffset createdAt)
     {
         if (id == Guid.Empty)
             throw new ArgumentException(
@@ -30,10 +32,7 @@ public class TeamInvitation
                 "Идентификатор автора не должен быть пустым.",
                 nameof(createdByUserId));
 
-        if (expiresAt <= createdAt)
-            throw new ArgumentException(
-                "Срок действия должен заканчиваться позже даты создания.",
-                nameof(expiresAt));
+        var expiresAt = createdAt.AddDays(7);
 
         Id = id;
         TeamId = teamId;
@@ -48,7 +47,7 @@ public class TeamInvitation
     public string TokenHash { get; private set; }
     public Guid CreatedByUserId { get; private set; }
     public DateTimeOffset CreatedAt { get; }
-    public DateTimeOffset ExpiresAt { get; }
+    public DateTimeOffset ExpiresAt { get; private set; }
     public Guid? AcceptedByUserId { get; private set; }
     public DateTimeOffset? AcceptedAt { get; private set; }
     public DateTimeOffset? RevokedAt { get; private set; }
@@ -63,15 +62,18 @@ public class TeamInvitation
         ValidateActionTime(acceptedAt, nameof(acceptedAt));
 
         if (AcceptedAt.HasValue)
-            throw new InvalidOperationException(
+            throw new DomainException(
+                DomainError.InvitationAlreadyAccepted,
                 "Приглашение уже использовано.");
 
         if (RevokedAt.HasValue)
-            throw new InvalidOperationException(
+            throw new DomainException(
+                DomainError.InvitationRevoked,
                 "Приглашение отозвано.");
 
         if (acceptedAt >= ExpiresAt)
-            throw new InvalidOperationException(
+            throw new DomainException(
+                DomainError.InvitationExpired,
                 "Срок действия приглашения истёк.");
 
         AcceptedByUserId = userId;
@@ -83,10 +85,11 @@ public class TeamInvitation
         ValidateActionTime(revokedAt, nameof(revokedAt));
 
         if (AcceptedAt.HasValue)
-            throw new InvalidOperationException(
+            throw new DomainException(
+                DomainError.InvitationAlreadyAccepted,
                 "Нельзя отозвать использованное приглашение.");
 
-        if (RevokedAt.HasValue)
+        if (RevokedAt.HasValue || revokedAt >= ExpiresAt)
             return;
 
         RevokedAt = revokedAt;

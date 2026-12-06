@@ -1,6 +1,7 @@
 using FluentAssertions;
 using ReminderService.Domain.Entities;
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.UnitTests.DomainTests.EntitiesTests;
 
@@ -65,7 +66,7 @@ public class DeliveryTests
         var id = Guid.NewGuid();
         var occurrenceId = Guid.NewGuid();
         var channelId = Guid.NewGuid();
-        const string destination = """{"chatId":"123"}""";
+        const string destination = """{"chatId":"-123"}""";
 
         var delivery = new Delivery(
             id,
@@ -129,6 +130,14 @@ public class DeliveryTests
     [TestCase(null, TestName = "Constructor_NullDestination_Throws")]
     [TestCase("", TestName = "Constructor_EmptyDestination_Throws")]
     [TestCase("   ", TestName = "Constructor_WhitespaceDestination_Throws")]
+    [TestCase("not json")]
+    [TestCase("{}")]
+    [TestCase("[]")]
+    [TestCase("{\"chatId\":null}")]
+    [TestCase("{\"chatId\":-1001234567890}")]
+    [TestCase("{\"chatId\":\"0\"}")]
+    [TestCase("{\"chatId\":\"123\"}")]
+    [TestCase("{\"chatId\":\"-9223372036854775809\"}")]
     public void Constructor_InvalidDestination_Throws(string? destination)
     {
         Action action = () => new Delivery(
@@ -294,17 +303,18 @@ public class DeliveryTests
     {
         var (delivery, token) = CreateProcessingDelivery();
         var sentAt = Now.AddMinutes(1);
+        var savedAt = sentAt.AddSeconds(10);
 
-        delivery.MarkSent(token, sentAt, messageId);
+        delivery.MarkSent(token, sentAt, savedAt, messageId);
 
         delivery.Status.Should().Be(DeliveryStatus.Sent);
         delivery.SentAt.Should().Be(sentAt);
         delivery.ExternalMessageId.Should().Be(messageId);
         delivery.LastError.Should().BeNull();
-        delivery.ClaimToken.Should().BeNull();
+        delivery.ClaimToken.Should().Be(token);
         delivery.LeaseUntil.Should().BeNull();
         delivery.NextAttemptAt.Should().BeNull();
-        delivery.UpdatedAt.Should().Be(sentAt);
+        delivery.UpdatedAt.Should().Be(savedAt);
         delivery.AttemptCount.Should().Be(1);
     }
 
@@ -373,7 +383,7 @@ public class DeliveryTests
         delivery.Status.Should().Be(DeliveryStatus.RetryScheduled);
         delivery.LastError.Should().Be("Сервис недоступен");
         delivery.NextAttemptAt.Should().Be(retryAt);
-        delivery.ClaimToken.Should().BeNull();
+        delivery.ClaimToken.Should().Be(token);
         delivery.LeaseUntil.Should().BeNull();
         delivery.SentAt.Should().BeNull();
         delivery.UpdatedAt.Should().Be(failedAt);
@@ -435,7 +445,7 @@ public class DeliveryTests
         delivery.Status.Should().Be(DeliveryStatus.Blocked);
         delivery.LastError.Should().Be("Нет доступа к чату");
         delivery.NextAttemptAt.Should().BeNull();
-        delivery.ClaimToken.Should().BeNull();
+        delivery.ClaimToken.Should().Be(token);
         delivery.LeaseUntil.Should().BeNull();
         delivery.UpdatedAt.Should().Be(blockedAt);
     }
@@ -451,10 +461,10 @@ public class DeliveryTests
 
         delivery.Resume(resumedAt);
 
-        delivery.Status.Should().Be(DeliveryStatus.RetryScheduled);
+        delivery.Status.Should().Be(DeliveryStatus.Pending);
         delivery.NextAttemptAt.Should().Be(resumedAt);
         delivery.UpdatedAt.Should().Be(resumedAt);
-        delivery.LastError.Should().Be("Ошибка");
+        delivery.LastError.Should().BeNull();
         delivery.DestinationSnapshot.Should().Be(destination);
         delivery.AttemptCount.Should().Be(1);
         delivery.ClaimToken.Should().BeNull();
@@ -476,7 +486,7 @@ public class DeliveryTests
         var newToken = Guid.NewGuid();
         delivery.Claim(newToken, retryAt.AddMinutes(5), retryAt);
 
-        delivery.MarkSent(newToken, retryAt.AddMinutes(1));
+        delivery.MarkSent(newToken, retryAt.AddMinutes(1), retryAt.AddMinutes(1));
 
         delivery.Status.Should().Be(DeliveryStatus.Sent);
         delivery.LastError.Should().BeNull();
@@ -497,9 +507,6 @@ public class DeliveryTests
             () => delivery.Resume(Now.AddMinutes(2)));
     }
 
-    [TestCase(DeliveryStatus.Pending)]
-    [TestCase(DeliveryStatus.Processing)]
-    [TestCase(DeliveryStatus.RetryScheduled)]
     [TestCase(DeliveryStatus.Blocked)]
     public void Cancel_UnfinishedDelivery_CancelsAndClearsClaim(
         DeliveryStatus status)
@@ -507,6 +514,7 @@ public class DeliveryTests
         var delivery = CreateInStatus(status);
         var cancelledAt = Now.AddMinutes(2);
         var attemptCount = delivery.AttemptCount;
+        var error = delivery.LastError;
 
         delivery.Cancel(cancelledAt);
 
@@ -516,12 +524,16 @@ public class DeliveryTests
         delivery.LeaseUntil.Should().BeNull();
         delivery.UpdatedAt.Should().Be(cancelledAt);
         delivery.AttemptCount.Should().Be(attemptCount);
+        delivery.LastError.Should().Be(error);
     }
 
-    [Test]
-    public void Cancel_SentDelivery_ThrowsWithoutChangingState()
+    [TestCase(DeliveryStatus.Pending)]
+    [TestCase(DeliveryStatus.Processing)]
+    [TestCase(DeliveryStatus.RetryScheduled)]
+    [TestCase(DeliveryStatus.Sent)]
+    public void Cancel_NotBlockedDelivery_ThrowsWithoutChangingState(DeliveryStatus status)
     {
-        var delivery = CreateInStatus(DeliveryStatus.Sent);
+        var delivery = CreateInStatus(status);
 
         AssertRejected<InvalidOperationException>(
             delivery,
@@ -558,22 +570,23 @@ public class DeliveryTests
     public void MarkSent_AlreadySent_ThrowsWithoutChangingState()
     {
         var (delivery, token) = CreateProcessingDelivery();
-        delivery.MarkSent(token, Now.AddMinutes(1));
+        delivery.MarkSent(token, Now.AddMinutes(1), Now.AddMinutes(1));
 
         AssertRejected<InvalidOperationException>(
             delivery,
-            () => delivery.MarkSent(token, Now.AddMinutes(2)));
+            () => delivery.MarkSent(token, Now.AddMinutes(2), Now.AddMinutes(2)));
     }
 
     [Test]
     public void MarkSent_AfterCancellation_ThrowsWithoutChangingState()
     {
         var (delivery, token) = CreateProcessingDelivery();
+        delivery.Block(token, "Ошибка", Now.AddMinutes(1));
         delivery.Cancel(Now.AddMinutes(1));
 
         AssertRejected<InvalidOperationException>(
             delivery,
-            () => delivery.MarkSent(token, Now.AddMinutes(2)));
+            () => delivery.MarkSent(token, Now.AddMinutes(2), Now.AddMinutes(2)));
     }
 
     [TestCase("Claim")]
@@ -593,6 +606,329 @@ public class DeliveryTests
                 token,
                 operation,
                 delivery.UpdatedAt.AddTicks(-1)));
+    }
+
+    [TestCase("MarkSent", 0)]
+    [TestCase("MarkSent", 2)]
+    [TestCase("MarkSent", 10)]
+    [TestCase("ScheduleRetry", 0)]
+    [TestCase("ScheduleRetry", 2)]
+    [TestCase("ScheduleRetry", 10)]
+    [TestCase("Block", 0)]
+    [TestCase("Block", 2)]
+    [TestCase("Block", 10)]
+    public void SaveResult_ExactRepeat_PreservesAllFields(
+        string operation,
+        int minutesAfterFirstSave)
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        var firstSaveAt = Now.AddMinutes(1);
+        var sentAt = Now.AddSeconds(30);
+        SaveResult(delivery, operation, token, firstSaveAt, sentAt: sentAt);
+        var before = Snapshot(delivery);
+
+        SaveResult(
+            delivery, operation, token, firstSaveAt.AddMinutes(minutesAfterFirstSave),
+            sentAt: sentAt);
+
+        Snapshot(delivery).Should().BeEquivalentTo(before);
+    }
+
+    [TestCase("MarkSent", "ScheduleRetry")]
+    [TestCase("MarkSent", "Block")]
+    [TestCase("ScheduleRetry", "MarkSent")]
+    [TestCase("ScheduleRetry", "Block")]
+    [TestCase("Block", "MarkSent")]
+    [TestCase("Block", "ScheduleRetry")]
+    public void SaveResult_ChangedOutcome_ThrowsResultConflictAndPreservesState(
+        string acceptedOperation,
+        string changedOperation)
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        SaveResult(delivery, acceptedOperation, token, Now.AddMinutes(1));
+        var before = Snapshot(delivery);
+
+        Action action = () => SaveResult(
+            delivery, changedOperation, token, Now.AddMinutes(10));
+
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.DeliveryResultConflict);
+        Snapshot(delivery).Should().BeEquivalentTo(before);
+    }
+
+    [Test]
+    public void MarkSent_RepeatWithSubMicrosecondTimestamp_PreservesAcceptedResult()
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        var persistedSentAt = Now.AddSeconds(30).AddTicks(120);
+        var sentAt = persistedSentAt.AddTicks(7);
+        delivery.MarkSent(token, sentAt, Now.AddMinutes(1), "155");
+
+        delivery.SentAt.Should().Be(persistedSentAt);
+        var before = Snapshot(delivery);
+
+        delivery.MarkSent(token, sentAt, Now.AddMinutes(10), "155");
+
+        Snapshot(delivery).Should().BeEquivalentTo(before);
+    }
+
+    [TestCase(true, null)]
+    [TestCase(false, null)]
+    [TestCase(false, "different-id")]
+    public void MarkSent_ChangedAcceptedData_ThrowsResultConflict(
+        bool changeSentAt,
+        string? changedMessageId)
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        var sentAt = Now.AddSeconds(30);
+        delivery.MarkSent(token, sentAt, Now.AddMinutes(1), "155");
+        var before = Snapshot(delivery);
+
+        Action action = () => delivery.MarkSent(
+            token,
+            changeSentAt ? sentAt.AddTicks(TimeSpan.TicksPerMicrosecond) : sentAt,
+            Now.AddMinutes(10),
+            changeSentAt ? "155" : changedMessageId);
+
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.DeliveryResultConflict);
+        Snapshot(delivery).Should().BeEquivalentTo(before);
+    }
+
+    [TestCase("ScheduleRetry")]
+    [TestCase("Block")]
+    public void SaveFailure_ChangedAcceptedMessage_ThrowsResultConflict(string operation)
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        SaveResult(delivery, operation, token, Now.AddMinutes(1));
+        var before = Snapshot(delivery);
+
+        Action action = () => SaveResult(
+            delivery, operation, token, Now.AddMinutes(10), error: "Другая ошибка");
+
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.DeliveryResultConflict);
+        Snapshot(delivery).Should().BeEquivalentTo(before);
+    }
+
+    [Test]
+    public void MarkSent_RepeatedWithMessageId_PreservesOriginalResult()
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        var sentAt = Now.AddSeconds(30);
+        delivery.MarkSent(token, sentAt, Now.AddMinutes(1), "155");
+        var before = Snapshot(delivery);
+
+        delivery.MarkSent(token, sentAt, Now.AddMinutes(10), "155");
+
+        Snapshot(delivery).Should().BeEquivalentTo(before);
+    }
+
+    [Test]
+    public void ScheduleRetry_ExactRepeatWithPastRetryTime_DoesNotReschedule()
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        var retryAt = Now.AddMinutes(2);
+        delivery.ScheduleRetry(token, "Ошибка", retryAt, Now.AddMinutes(1));
+        var before = Snapshot(delivery);
+
+        delivery.ScheduleRetry(token, "  Ошибка  ", retryAt, Now.AddMinutes(10));
+
+        Snapshot(delivery).Should().BeEquivalentTo(before);
+    }
+
+    [TestCase("MarkSent")]
+    [TestCase("ScheduleRetry")]
+    [TestCase("Block")]
+    public void SaveResult_WrongTokenOnAcceptedResult_ThrowsClaimMismatch(string operation)
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        SaveResult(delivery, operation, token, Now.AddMinutes(1));
+        var before = Snapshot(delivery);
+
+        Action action = () => SaveResult(
+            delivery, operation, Guid.NewGuid(), Now.AddMinutes(10));
+
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.DeliveryClaimMismatch);
+        Snapshot(delivery).Should().BeEquivalentTo(before);
+    }
+
+    [TestCase("MarkSent", false)]
+    [TestCase("ScheduleRetry", false)]
+    [TestCase("Block", false)]
+    [TestCase("MarkSent", true)]
+    [TestCase("ScheduleRetry", true)]
+    [TestCase("Block", true)]
+    public void SaveResult_FirstSaveWithExpiredClaim_ThrowsClaimExpired(
+        string operation,
+        bool afterExpiration)
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        var before = Snapshot(delivery);
+        var now = Now.AddMinutes(5).AddTicks(afterExpiration ? 1 : 0);
+
+        Action action = () => SaveResult(delivery, operation, token, now);
+
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.DeliveryClaimExpired);
+        Snapshot(delivery).Should().BeEquivalentTo(before);
+    }
+
+    [TestCase("MarkSent")]
+    [TestCase("ScheduleRetry")]
+    [TestCase("Block")]
+    public void SaveResult_JustBeforeLeaseExpiration_Succeeds(string operation)
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        var now = Now.AddMinutes(5).AddTicks(-1);
+
+        SaveResult(delivery, operation, token, now);
+
+        delivery.Status.Should().NotBe(DeliveryStatus.Processing);
+        delivery.ClaimToken.Should().Be(token);
+        delivery.LeaseUntil.Should().BeNull();
+        delivery.UpdatedAt.Should().Be(now);
+    }
+
+    [TestCase("MarkSent", false)]
+    [TestCase("ScheduleRetry", false)]
+    [TestCase("Block", false)]
+    [TestCase("MarkSent", true)]
+    [TestCase("ScheduleRetry", true)]
+    [TestCase("Block", true)]
+    public void SaveResult_AfterManualAction_RejectsPreviousToken(
+        string operation,
+        bool cancel)
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        delivery.Block(token, "Ошибка", Now.AddMinutes(1));
+        if (cancel)
+            delivery.Cancel(Now.AddMinutes(2));
+        else
+            delivery.Resume(Now.AddMinutes(2));
+        var before = Snapshot(delivery);
+
+        Action action = () => SaveResult(delivery, operation, token, Now.AddMinutes(3));
+
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.DeliveryClaimMismatch);
+        Snapshot(delivery).Should().BeEquivalentTo(before);
+    }
+
+    [TestCase("MarkSent")]
+    [TestCase("ScheduleRetry")]
+    [TestCase("Block")]
+    public void SaveResult_AfterNewClaim_RejectsPreviousToken(string operation)
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        var newToken = Guid.NewGuid();
+        delivery.Claim(newToken, Now.AddMinutes(10), Now.AddMinutes(5));
+        var before = Snapshot(delivery);
+
+        Action action = () => SaveResult(delivery, operation, token, Now.AddMinutes(6));
+
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.DeliveryClaimMismatch);
+        Snapshot(delivery).Should().BeEquivalentTo(before);
+    }
+
+    [TestCase("ScheduleRetry")]
+    [TestCase("Block")]
+    public void SaveFailure_MaximumNormalizedErrorLength_SavesAndRecognizesRepeat(string operation)
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        var error = new string('я', 1000);
+
+        SaveResult(delivery, operation, token, Now.AddMinutes(1), error: $"  {error}  ");
+        delivery.LastError.Should().Be(error);
+        var before = Snapshot(delivery);
+
+        SaveResult(delivery, operation, token, Now.AddMinutes(10), error: error);
+
+        Snapshot(delivery).Should().BeEquivalentTo(before);
+    }
+
+    [TestCase("ScheduleRetry")]
+    [TestCase("Block")]
+    public void SaveFailure_ErrorTooLong_ThrowsAndPreservesState(string operation)
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        var before = Snapshot(delivery);
+
+        Action action = () => SaveResult(
+            delivery, operation, token, Now.AddMinutes(1), error: new string('я', 1001));
+
+        action.Should().Throw<ArgumentException>().WithParameterName("error");
+        Snapshot(delivery).Should().BeEquivalentTo(before);
+    }
+
+    [TestCase("MarkSent")]
+    [TestCase("ScheduleRetry")]
+    [TestCase("Block")]
+    public void SaveResult_EmptyToken_ThrowsAndPreservesState(string operation)
+    {
+        var (delivery, _) = CreateProcessingDelivery();
+        var before = Snapshot(delivery);
+
+        Action action = () => SaveResult(delivery, operation, Guid.Empty, Now.AddMinutes(1));
+
+        action.Should().Throw<ArgumentException>().WithParameterName("claimToken");
+        Snapshot(delivery).Should().BeEquivalentTo(before);
+    }
+
+    [Test]
+    public void Claim_AfterResume_StartsNewAttemptWithoutChangingDestination()
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        delivery.Block(token, "Ошибка", Now.AddMinutes(1));
+        delivery.Resume(Now.AddMinutes(2));
+        var destination = delivery.DestinationSnapshot;
+        var newToken = Guid.NewGuid();
+
+        delivery.Claim(newToken, Now.AddMinutes(7), Now.AddMinutes(2));
+
+        delivery.Status.Should().Be(DeliveryStatus.Processing);
+        delivery.AttemptCount.Should().Be(2);
+        delivery.ClaimToken.Should().Be(newToken);
+        delivery.LastError.Should().BeNull();
+        delivery.NextAttemptAt.Should().BeNull();
+        delivery.DestinationSnapshot.Should().Be(destination);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ManualAction_AfterAnotherTransition_ThrowsInvalidState(bool cancelFirst)
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        delivery.Block(token, "Ошибка", Now.AddMinutes(1));
+        if (cancelFirst)
+            delivery.Cancel(Now.AddMinutes(2));
+        else
+            delivery.Resume(Now.AddMinutes(2));
+        var before = Snapshot(delivery);
+
+        Action action = cancelFirst
+            ? () => delivery.Resume(Now.AddMinutes(3))
+            : () => delivery.Cancel(Now.AddMinutes(3));
+
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.InvalidDeliveryState);
+        Snapshot(delivery).Should().BeEquivalentTo(before);
+    }
+
+    [Test]
+    public void Claim_AfterAcceptedFailure_RequiresNewToken()
+    {
+        var (delivery, token) = CreateProcessingDelivery();
+        var retryAt = Now.AddMinutes(10);
+        delivery.ScheduleRetry(token, "Ошибка", retryAt, Now.AddMinutes(1));
+        var before = Snapshot(delivery);
+
+        Action action = () => delivery.Claim(token, retryAt.AddMinutes(5), retryAt);
+
+        action.Should().Throw<ArgumentException>().WithParameterName("claimToken");
+        Snapshot(delivery).Should().BeEquivalentTo(before);
     }
 
     private static Delivery CreateInStatus(DeliveryStatus status)
@@ -623,10 +959,11 @@ public class DeliveryTests
                 break;
 
             case DeliveryStatus.Sent:
-                delivery.MarkSent(token, Now.AddMinutes(1));
+                delivery.MarkSent(token, Now.AddMinutes(1), Now.AddMinutes(1));
                 break;
 
             case DeliveryStatus.Cancelled:
+                delivery.Block(token, "Ошибка", Now.AddMinutes(1));
                 delivery.Cancel(Now.AddMinutes(1));
                 break;
 
@@ -645,7 +982,7 @@ public class DeliveryTests
 
         var (delivery, token) = CreateProcessingDelivery();
 
-        if (operation == "Resume")
+        if (operation is "Resume" or "Cancel")
             delivery.Block(token, "Ошибка", Now.AddMinutes(1));
 
         return (delivery, token);
@@ -655,24 +992,26 @@ public class DeliveryTests
         Delivery delivery,
         string operation,
         Guid token,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        DateTimeOffset? sentAt = null,
+        string error = "Ошибка")
     {
         switch (operation)
         {
             case "MarkSent":
-                delivery.MarkSent(token, now);
+                delivery.MarkSent(token, sentAt ?? now, now);
                 break;
 
             case "ScheduleRetry":
                 delivery.ScheduleRetry(
                     token,
-                    "Ошибка",
+                    error,
                     now.AddMinutes(10),
                     now);
                 break;
 
             case "Block":
-                delivery.Block(token, "Ошибка", now);
+                delivery.Block(token, error, now);
                 break;
 
             default:

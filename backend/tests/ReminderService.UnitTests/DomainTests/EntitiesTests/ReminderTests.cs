@@ -1,6 +1,7 @@
 using FluentAssertions;
 using ReminderService.Domain.Entities;
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.UnitTests.DomainTests.EntitiesTests;
 
@@ -101,6 +102,7 @@ public class ReminderTests
     [TestCase("", TestName = "Constructor_EmptyTimeZoneId_Throws")]
     [TestCase("   ", TestName = "Constructor_WhitespaceTimeZoneId_Throws")]
     [TestCase("Invalid/TimeZone", TestName = "Constructor_UnknownTimeZoneId_Throws")]
+    [TestCase("Eastern Standard Time", TestName = "Constructor_WindowsTimeZoneId_Throws")]
     public void Constructor_InvalidTimeZoneId_Throws(string? timeZoneId)
     {
         Action action = () => Create(timeZoneId: timeZoneId!);
@@ -286,7 +288,7 @@ public class ReminderTests
         var before = Snapshot(reminder);
 
         var action = () => reminder.ChangeSchedule(
-            StartDate,
+            StartDate.AddDays(-1),
             LocalTime,
             TimeZoneId,
             RepeatUnit.None,
@@ -363,19 +365,18 @@ public class ReminderTests
     }
 
     [Test]
-    public void Resume_PausedReminderWithoutNextOccurrence_CompletesReminder()
+    public void Resume_PausedReminderWithoutNextOccurrence_ThrowsAndPreservesState()
     {
         var reminder = Create();
         reminder.Pause(CreatedAt.AddMinutes(1));
-        var previousVersion = reminder.Version;
+        var before = Snapshot(reminder);
         var updatedAt = FirstOccurrenceAt.AddDays(1);
 
-        reminder.Resume(updatedAt);
+        var action = () => reminder.Resume(updatedAt);
 
-        reminder.Status.Should().Be(ReminderStatus.Completed);
-        reminder.NextOccurrenceAt.Should().BeNull();
-        reminder.UpdatedAt.Should().Be(updatedAt);
-        reminder.Version.Should().Be(previousVersion + 1);
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.NoFutureOccurrences);
+        Snapshot(reminder).Should().BeEquivalentTo(before);
     }
 
     [Test]
@@ -416,19 +417,21 @@ public class ReminderTests
 
         var action = () => reminder.AdvanceSchedule(FirstOccurrenceAt.AddTicks(-1));
 
-        action.Should().Throw<InvalidOperationException>();
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.InvalidReminderState);
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
 
-    [Test]
-    public void ChangeSchedule_PausedReminderWithUnknownTimeZone_DoesNotChangeState()
+    [TestCase("Invalid/TimeZone")]
+    [TestCase("Eastern Standard Time")]
+    public void ChangeSchedule_PausedReminderWithInvalidTimeZone_DoesNotChangeState(string timeZoneId)
     {
         var reminder = Create();
         reminder.Pause(CreatedAt);
         var before = Snapshot(reminder);
 
         var action = () => reminder.ChangeSchedule(
-            StartDate, LocalTime, "Invalid/TimeZone", RepeatUnit.None,
+            StartDate, LocalTime, timeZoneId, RepeatUnit.None,
             null, null, CreatedAt);
 
         action.Should().Throw<ArgumentException>().WithParameterName("timeZoneId");
@@ -436,10 +439,9 @@ public class ReminderTests
     }
 
     [Test]
-    public void AdvanceSchedule_OneTimeAtFallBack_AcceptsSecondOccurrenceThenCompletes()
+    public void AdvanceSchedule_OneTimeAtFallBack_CompletesAfterFirstOccurrence()
     {
         var first = new DateTimeOffset(2026, 11, 1, 5, 30, 0, TimeSpan.Zero);
-        var second = first.AddHours(1);
         var reminder = new Reminder(
             ReminderId,
             TeamId,
@@ -456,15 +458,9 @@ public class ReminderTests
 
         reminder.AdvanceSchedule(first);
 
-        reminder.Status.Should().Be(ReminderStatus.Active);
-        reminder.NextOccurrenceAt.Should().Be(second);
-        reminder.Version.Should().Be(2);
-
-        reminder.AdvanceSchedule(second);
-
         reminder.Status.Should().Be(ReminderStatus.Completed);
         reminder.NextOccurrenceAt.Should().BeNull();
-        reminder.Version.Should().Be(3);
+        reminder.Version.Should().Be(2);
     }
 
     [TestCase(ReminderStatus.Active)]
@@ -496,11 +492,9 @@ public class ReminderTests
     }
 
     [TestCase(ReminderStatus.Deleted, "UpdateContent")]
-    [TestCase(ReminderStatus.Completed, "ChangeSchedule")]
     [TestCase(ReminderStatus.Deleted, "ChangeSchedule")]
     [TestCase(ReminderStatus.Completed, "Pause")]
     [TestCase(ReminderStatus.Deleted, "Pause")]
-    [TestCase(ReminderStatus.Active, "Resume")]
     [TestCase(ReminderStatus.Completed, "Resume")]
     [TestCase(ReminderStatus.Deleted, "Resume")]
     [TestCase(ReminderStatus.Paused, "AdvanceSchedule")]
@@ -518,7 +512,11 @@ public class ReminderTests
             operation,
             CreatedAt.AddDays(1));
 
-        action.Should().Throw<InvalidOperationException>();
+        var expectedError = status == ReminderStatus.Deleted
+            ? DomainError.ReminderDeleted
+            : DomainError.InvalidReminderState;
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(expectedError);
 
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
@@ -564,6 +562,244 @@ public class ReminderTests
         reminder.Version.Should().Be(previousVersion + 1);
     }
 
+    [TestCase(RepeatUnit.None)]
+    [TestCase(RepeatUnit.Day)]
+    [TestCase(RepeatUnit.Week)]
+    [TestCase(RepeatUnit.Month)]
+    [TestCase(RepeatUnit.Year)]
+    public void Constructor_FirstOccurrenceNotInFuture_Throws(
+        RepeatUnit repeatUnit)
+    {
+        foreach (var createdAt in new[] { FirstOccurrenceAt, FirstOccurrenceAt.AddTicks(1) })
+        {
+            Action action = () => Create(
+                repeatUnit: repeatUnit,
+                repeatInterval: repeatUnit == RepeatUnit.None ? null : 1,
+                createdAt: createdAt);
+
+            action.Should().Throw<ArgumentException>(
+                    $"первый срок не в будущем при времени создания {createdAt:O}")
+                .WithParameterName("startLocalDate");
+        }
+    }
+
+    [Test]
+    public void Constructor_FirstOccurrenceOneTickInFuture_Succeeds()
+    {
+        var reminder = Create(createdAt: FirstOccurrenceAt.AddTicks(-1));
+
+        reminder.NextOccurrenceAt.Should().Be(FirstOccurrenceAt);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Content_MaximumLengths_PreservesFormatting(bool update)
+    {
+        var title = string.Concat(Enumerable.Repeat("😀", 100));
+        var text = " " + new string('я', 3797) + "\n ";
+        var reminder = update ? Create() : Create(title: $"  {title}  ", text: text);
+
+        if (update)
+            reminder.UpdateContent($"  {title}  ", text, CreatedAt.AddMinutes(1));
+
+        reminder.Title.Should().Be(title);
+        reminder.Title.Length.Should().Be(200);
+        reminder.Text.Should().Be(text);
+        reminder.Text.Length.Should().Be(3800);
+    }
+
+    [TestCase(false, "title")]
+    [TestCase(true, "title")]
+    [TestCase(false, "text")]
+    [TestCase(true, "text")]
+    public void Content_ExceedsUtf16Limit_ThrowsAndPreservesState(
+        bool update,
+        string parameterName)
+    {
+        var title = parameterName == "title"
+            ? string.Concat(Enumerable.Repeat("😀", 100)) + "я"
+            : "Название";
+        var text = parameterName == "text" ? new string('я', 3801) : "Текст";
+        var reminder = Create();
+        var before = Snapshot(reminder);
+
+        Action action = update
+            ? () => reminder.UpdateContent(title, text, CreatedAt.AddMinutes(1))
+            : () => { Create(title: title, text: text); };
+
+        action.Should().Throw<ArgumentException>().WithParameterName(parameterName);
+        Snapshot(reminder).Should().BeEquivalentTo(before);
+    }
+
+    [TestCase("\r")]
+    [TestCase("\n")]
+    [TestCase("\r\n")]
+    [TestCase("\u0085")]
+    [TestCase("\u2028")]
+    [TestCase("\u2029")]
+    public void Content_TitleWithLineBreak_ThrowsAndPreservesState(string lineBreak)
+    {
+        var title = $"Первая{lineBreak}Вторая";
+        Action create = () => Create(title: title);
+        create.Should().Throw<ArgumentException>().WithParameterName("title");
+
+        var reminder = Create();
+        var before = Snapshot(reminder);
+        Action update = () => reminder.UpdateContent(title, "Текст", CreatedAt.AddMinutes(1));
+
+        update.Should().Throw<ArgumentException>().WithParameterName("title");
+        Snapshot(reminder).Should().BeEquivalentTo(before);
+    }
+
+    [TestCase(ReminderStatus.Active)]
+    [TestCase(ReminderStatus.Paused)]
+    [TestCase(ReminderStatus.Completed)]
+    public void UpdateContent_UnchangedNormalizedValues_DoesNotChangeState(ReminderStatus status)
+    {
+        var reminder = CreateInStatus(status);
+        var before = Snapshot(reminder);
+
+        reminder.UpdateContent($"  {reminder.Title}  ", reminder.Text, CreatedAt.AddDays(1));
+
+        Snapshot(reminder).Should().BeEquivalentTo(before);
+    }
+
+    [TestCase(ReminderStatus.Paused)]
+    [TestCase(ReminderStatus.Completed)]
+    public void UpdateContent_ChangesContentWithoutChangingScheduleOrStatus(ReminderStatus status)
+    {
+        var reminder = CreateInStatus(status);
+        var version = reminder.Version;
+        var next = reminder.NextOccurrenceAt;
+        var updatedAt = CreatedAt.AddDays(1);
+
+        reminder.UpdateContent("Другое название", "Другой текст", updatedAt);
+
+        reminder.Title.Should().Be("Другое название");
+        reminder.Text.Should().Be("Другой текст");
+        reminder.Status.Should().Be(status);
+        reminder.NextOccurrenceAt.Should().Be(next);
+        reminder.Version.Should().Be(version + 1);
+        reminder.UpdatedAt.Should().Be(updatedAt);
+    }
+
+    [TestCase(ReminderStatus.Active)]
+    [TestCase(ReminderStatus.Paused)]
+    [TestCase(ReminderStatus.Completed)]
+    public void ChangeSchedule_UnchangedAndPast_DoesNotRecalculate(ReminderStatus status)
+    {
+        var reminder = CreateInStatus(status);
+        var before = Snapshot(reminder);
+
+        reminder.ChangeSchedule(
+            reminder.StartLocalDate, reminder.LocalTime, reminder.TimeZoneId,
+            reminder.RepeatUnit, reminder.RepeatInterval, reminder.EndLocalDate,
+            FirstOccurrenceAt.AddDays(2));
+
+        Snapshot(reminder).Should().BeEquivalentTo(before);
+    }
+
+    [Test]
+    public void ChangeSchedule_CompletedReminder_ReactivatesWithNewSchedule()
+    {
+        var reminder = CreateInStatus(ReminderStatus.Completed);
+        var updatedAt = CreatedAt.AddDays(1);
+        var version = reminder.Version;
+
+        ChangeSchedule(reminder, updatedAt);
+
+        reminder.Status.Should().Be(ReminderStatus.Active);
+        reminder.NextOccurrenceAt.Should().Be(
+            new DateTimeOffset(2026, 11, 6, 18, 0, 0, TimeSpan.Zero));
+        reminder.Version.Should().Be(version + 1);
+        reminder.UpdatedAt.Should().Be(updatedAt);
+        reminder.Title.Should().Be("Напоминание");
+        reminder.Text.Should().Be("Текст сообщения");
+        reminder.CreatedByUserId.Should().Be(AuthorId);
+    }
+
+    [TestCase(ReminderStatus.Active, false)]
+    [TestCase(ReminderStatus.Paused, false)]
+    [TestCase(ReminderStatus.Completed, false)]
+    [TestCase(ReminderStatus.Active, true)]
+    [TestCase(ReminderStatus.Paused, true)]
+    [TestCase(ReminderStatus.Completed, true)]
+    public void ChangeSchedule_FirstOccurrenceNotInFuture_PreservesState(
+        ReminderStatus status,
+        bool atBoundary)
+    {
+        var reminder = CreateInStatus(status);
+        var before = Snapshot(reminder);
+
+        // Меняем периодичность: первый срок уже наступил,
+        // хотя у нового расписания есть будущие повторы.
+        Action action = () => reminder.ChangeSchedule(
+            StartDate, LocalTime, TimeZoneId, RepeatUnit.Day, 1, null,
+            atBoundary ? FirstOccurrenceAt : FirstOccurrenceAt.AddDays(1));
+
+        action.Should().Throw<ArgumentException>().WithParameterName("startLocalDate");
+        Snapshot(reminder).Should().BeEquivalentTo(before);
+    }
+
+    [Test]
+    public void Resume_AlreadyActive_DoesNotRecalculateOverdueSchedule()
+    {
+        var reminder = Create();
+        var before = Snapshot(reminder);
+
+        reminder.Resume(FirstOccurrenceAt.AddDays(1));
+
+        Snapshot(reminder).Should().BeEquivalentTo(before);
+    }
+
+    [Test]
+    public void Resume_AtOneTimeOccurrence_ThrowsAndKeepsPaused()
+    {
+        var reminder = Create();
+        reminder.Pause(CreatedAt);
+        var before = Snapshot(reminder);
+
+        Action action = () => reminder.Resume(FirstOccurrenceAt);
+
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.NoFutureOccurrences);
+        Snapshot(reminder).Should().BeEquivalentTo(before);
+    }
+
+    [Test]
+    public void Resume_RepeatingAtOccurrence_SkipsBoundaryAndPreservesOriginalSequence()
+    {
+        var reminder = Create(repeatUnit: RepeatUnit.Day, repeatInterval: 2);
+        reminder.Pause(CreatedAt);
+        var resumedAt = FirstOccurrenceAt.AddDays(4);
+
+        reminder.Resume(resumedAt);
+
+        reminder.NextOccurrenceAt.Should().Be(FirstOccurrenceAt.AddDays(6));
+        reminder.StartLocalDate.Should().Be(StartDate);
+        reminder.RepeatInterval.Should().Be(2);
+        reminder.Status.Should().Be(ReminderStatus.Active);
+        reminder.Version.Should().Be(3);
+        reminder.UpdatedAt.Should().Be(resumedAt);
+    }
+
+    [Test]
+    public void AdvanceSchedule_RepeatedAfterOutage_ProcessesEveryMissedOccurrence()
+    {
+        var reminder = CreateRepeating(StartDate.AddDays(2));
+        var now = FirstOccurrenceAt.AddDays(5);
+
+        for (var day = 0; day < 3; day++)
+        {
+            reminder.NextOccurrenceAt.Should().Be(FirstOccurrenceAt.AddDays(day));
+            reminder.AdvanceSchedule(now);
+        }
+
+        reminder.Status.Should().Be(ReminderStatus.Completed);
+        reminder.NextOccurrenceAt.Should().BeNull();
+        reminder.Version.Should().Be(4);
+    }
+
     private static Reminder Create(
         Guid? id = null,
         Guid? teamId = null,
@@ -573,7 +809,8 @@ public class ReminderTests
         RepeatUnit repeatUnit = RepeatUnit.None,
         int? repeatInterval = null,
         DateOnly? endLocalDate = null,
-        Guid? createdByUserId = null)
+        Guid? createdByUserId = null,
+        DateTimeOffset? createdAt = null)
     {
         return new Reminder(
             id ?? ReminderId,
@@ -587,7 +824,7 @@ public class ReminderTests
             repeatInterval,
             endLocalDate,
             createdByUserId ?? AuthorId,
-            CreatedAt);
+            createdAt ?? CreatedAt);
     }
 
     private static Reminder CreateRepeating(DateOnly? endLocalDate = null)
@@ -636,7 +873,7 @@ public class ReminderTests
             : CreatedAt.AddMinutes(1);
 
         reminder.UpdateContent(
-            reminder.Title,
+            "Предыдущее название",
             reminder.Text,
             previousChangeAt);
 

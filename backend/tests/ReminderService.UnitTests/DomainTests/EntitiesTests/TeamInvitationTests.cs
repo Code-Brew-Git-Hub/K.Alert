@@ -1,5 +1,7 @@
 using FluentAssertions;
 using ReminderService.Domain.Entities;
+using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.UnitTests.DomainTests.EntitiesTests;
 
@@ -9,7 +11,7 @@ public class TeamInvitationTests
     private static readonly DateTimeOffset CreatedAt =
         new(2026, 11, 5, 10, 0, 0, TimeSpan.Zero);
 
-    private static readonly DateTimeOffset ExpiresAt = CreatedAt.AddDays(1);
+    private static readonly DateTimeOffset ExpiresAt = CreatedAt.AddDays(7);
 
     [Test]
     public void Constructor_ValidArguments_CreatesUnusedInvitation()
@@ -24,8 +26,7 @@ public class TeamInvitationTests
             teamId,
             tokenHash,
             createdByUserId,
-            CreatedAt,
-            ExpiresAt);
+            CreatedAt);
 
         invitation.Id.Should().Be(id);
         invitation.TeamId.Should().Be(teamId);
@@ -49,8 +50,7 @@ public class TeamInvitationTests
             parameterName == "teamId" ? Guid.Empty : Guid.NewGuid(),
             "token-hash",
             parameterName == "createdByUserId" ? Guid.Empty : Guid.NewGuid(),
-            CreatedAt,
-            ExpiresAt);
+            CreatedAt);
 
         action.Should()
             .Throw<ArgumentException>()
@@ -67,8 +67,7 @@ public class TeamInvitationTests
             Guid.NewGuid(),
             tokenHash!,
             Guid.NewGuid(),
-            CreatedAt,
-            ExpiresAt);
+            CreatedAt);
 
         action.Should()
             .Throw<ArgumentException>()
@@ -85,27 +84,19 @@ public class TeamInvitationTests
             Guid.NewGuid(),
             tokenHash,
             Guid.NewGuid(),
-            CreatedAt,
-            ExpiresAt);
+            CreatedAt);
 
         invitation.TokenHash.Should().Be(tokenHash);
     }
 
-    [TestCase(-1, TestName = "Constructor_ExpirationBeforeCreation_Throws")]
-    [TestCase(0, TestName = "Constructor_ExpirationEqualsCreation_Throws")]
-    public void Constructor_ExpirationNotAfterCreation_Throws(int offsetSeconds)
+    [Test]
+    public void Constructor_DateTooCloseToMaximum_ThrowsArgumentOutOfRangeException()
     {
-        var action = () => new TeamInvitation(
-            Guid.NewGuid(),
-            Guid.NewGuid(),
-            "token-hash",
-            Guid.NewGuid(),
-            CreatedAt,
-            CreatedAt.AddSeconds(offsetSeconds));
+        Action action = () => new TeamInvitation(
+            Guid.NewGuid(), Guid.NewGuid(), "token-hash", Guid.NewGuid(),
+            DateTimeOffset.MaxValue.AddDays(-6));
 
-        action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName("expiresAt");
+        action.Should().Throw<ArgumentOutOfRangeException>();
     }
 
     [TestCase(0, TestName = "Accept_AtCreationTime_Succeeds")]
@@ -182,7 +173,8 @@ public class TeamInvitationTests
 
         var action = () => invitation.Accept(Guid.NewGuid(), acceptedAt);
 
-        action.Should().Throw<InvalidOperationException>();
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.InvitationExpired);
 
         Snapshot(invitation).Should().Be(before);
     }
@@ -197,7 +189,8 @@ public class TeamInvitationTests
         var action = () =>
             invitation.Accept(Guid.NewGuid(), CreatedAt.AddHours(2));
 
-        action.Should().Throw<InvalidOperationException>();
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.InvitationAlreadyAccepted);
 
         Snapshot(invitation).Should().Be(before);
     }
@@ -212,15 +205,14 @@ public class TeamInvitationTests
         var action = () =>
             invitation.Accept(Guid.NewGuid(), CreatedAt.AddHours(2));
 
-        action.Should().Throw<InvalidOperationException>();
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.InvitationRevoked);
 
         Snapshot(invitation).Should().Be(before);
     }
 
     [TestCase(0, TestName = "Revoke_AtCreationTime_Succeeds")]
     [TestCase(1, TestName = "Revoke_BeforeExpiration_Succeeds")]
-    [TestCase(24, TestName = "Revoke_AtExpiration_Succeeds")]
-    [TestCase(25, TestName = "Revoke_AfterExpiration_Succeeds")]
     public void Revoke_UnusedInvitation_SetsRevocationDate(int offsetHours)
     {
         var invitation = CreateInvitation();
@@ -269,9 +261,88 @@ public class TeamInvitationTests
 
         var action = () => invitation.Revoke(CreatedAt.AddHours(2));
 
-        action.Should().Throw<InvalidOperationException>();
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.InvitationAlreadyAccepted);
 
         Snapshot(invitation).Should().Be(before);
+    }
+
+    [TestCase(0)]
+    [TestCase(1)]
+    public void Revoke_ExpiredInvitation_DoesNotChangeState(int secondsAfterExpiration)
+    {
+        var invitation = CreateInvitation();
+        var before = Snapshot(invitation);
+
+        invitation.Revoke(ExpiresAt.AddSeconds(secondsAfterExpiration));
+
+        Snapshot(invitation).Should().Be(before);
+        invitation.ExpiresAt.Should().Be(ExpiresAt);
+    }
+
+    [Test]
+    public void Revoke_ImmediatelyBeforeExpiration_SavesRevocation()
+    {
+        var invitation = CreateInvitation();
+        var revokedAt = ExpiresAt.AddTicks(-1);
+
+        invitation.Revoke(revokedAt);
+
+        invitation.RevokedAt.Should().Be(revokedAt);
+    }
+
+    [Test]
+    public void Revoke_PreviouslyRevokedAfterExpiration_PreservesOriginalDate()
+    {
+        var invitation = CreateInvitation();
+        var revokedAt = CreatedAt.AddHours(1);
+        invitation.Revoke(revokedAt);
+        var before = Snapshot(invitation);
+
+        invitation.Revoke(ExpiresAt.AddDays(1));
+
+        Snapshot(invitation).Should().Be(before);
+    }
+
+    [Test]
+    public void Revoke_AcceptedInvitationAfterExpiration_StillRejectsRevocation()
+    {
+        var invitation = CreateInvitation();
+        invitation.Accept(Guid.NewGuid(), CreatedAt);
+        var before = Snapshot(invitation);
+
+        Action action = () => invitation.Revoke(ExpiresAt.AddDays(1));
+
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.InvitationAlreadyAccepted);
+        Snapshot(invitation).Should().Be(before);
+    }
+
+    [Test]
+    public void Accept_AlreadyAcceptedBySameUser_DoesNotBypassMembershipCheck()
+    {
+        var invitation = CreateInvitation();
+        var userId = Guid.NewGuid();
+        invitation.Accept(userId, CreatedAt);
+        var before = Snapshot(invitation);
+
+        // Повторное принятие с проверкой текущего участия обрабатывает Application.
+        Action action = () => invitation.Accept(userId, CreatedAt.AddHours(1));
+
+        action.Should().Throw<DomainException>()
+            .Which.Error.Should().Be(DomainError.InvitationAlreadyAccepted);
+        Snapshot(invitation).Should().Be(before);
+    }
+
+    [Test]
+    public void Constructor_CreationWithOffset_ExpiresAfterExactlySevenDays()
+    {
+        var createdAt = CreatedAt.ToOffset(TimeSpan.FromHours(5));
+        var invitation = new TeamInvitation(
+            Guid.NewGuid(), Guid.NewGuid(), "token-hash", Guid.NewGuid(), createdAt);
+
+        (invitation.ExpiresAt - invitation.CreatedAt).Should().Be(TimeSpan.FromDays(7));
+        invitation.ExpiresAt.Should().Be(ExpiresAt);
     }
 
     private static TeamInvitation CreateInvitation()
@@ -281,8 +352,7 @@ public class TeamInvitationTests
             Guid.NewGuid(),
             "token-hash",
             Guid.NewGuid(),
-            CreatedAt,
-            ExpiresAt);
+            CreatedAt);
     }
 
     private static InvitationState Snapshot(TeamInvitation invitation)
