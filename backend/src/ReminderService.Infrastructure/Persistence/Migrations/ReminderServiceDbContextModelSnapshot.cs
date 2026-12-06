@@ -23,6 +23,62 @@ namespace ReminderService.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ReminderService.Domain.Entities.DeliveryChannel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_enabled");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Settings")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("settings");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("team_id");
+
+                    b.Property<long?>("TelegramChatId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasColumnName("telegram_chat_id")
+                        .HasComputedColumnSql("CASE WHEN type = 'Telegram' THEN (settings ->> 'chatId')::bigint END", true);
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TeamId", "TelegramChatId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_delivery_channels_team_telegram_chat")
+                        .HasFilter("type = 'Telegram' AND deleted_at IS NULL");
+
+                    b.ToTable("delivery_channels", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_delivery_channels_telegram_settings", "type <> 'Telegram' OR COALESCE(\n    jsonb_typeof(settings) = 'object'\n    AND jsonb_typeof(settings -> 'chatId') = 'string'\n    AND telegram_chat_id < 0, false)");
+                        });
+                });
+
             modelBuilder.Entity("ReminderService.Domain.Entities.Team", b =>
                 {
                     b.Property<Guid>("Id")
@@ -131,6 +187,69 @@ namespace ReminderService.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ReminderService.Domain.Entities.TelegramChatConnectionRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
+                    b.Property<long?>("ChatId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("chat_id");
+
+                    b.Property<string>("ChatTitle")
+                        .HasColumnType("text")
+                        .HasColumnName("chat_title");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("team_id");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("token_hash");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChannelId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("TeamId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_telegram_connection_token_hash");
+
+                    b.ToTable("telegram_chat_connection_requests", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_telegram_connection_chat", "(chat_id IS NULL) = (chat_title IS NULL) AND (chat_id IS NULL OR chat_id < 0)");
+
+                            t.HasCheckConstraint("ck_telegram_connection_completion", "(completed_at IS NULL) = (channel_id IS NULL) AND (completed_at IS NULL OR chat_id IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("ReminderService.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -215,6 +334,15 @@ namespace ReminderService.Infrastructure.Persistence.Migrations
                     b.ToTable("user_sessions", (string)null);
                 });
 
+            modelBuilder.Entity("ReminderService.Domain.Entities.DeliveryChannel", b =>
+                {
+                    b.HasOne("ReminderService.Domain.Entities.Team", null)
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ReminderService.Domain.Entities.TeamInvitation", b =>
                 {
                     b.HasOne("ReminderService.Domain.Entities.User", null)
@@ -246,6 +374,26 @@ namespace ReminderService.Infrastructure.Persistence.Migrations
                     b.HasOne("ReminderService.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ReminderService.Domain.Entities.TelegramChatConnectionRequest", b =>
+                {
+                    b.HasOne("ReminderService.Domain.Entities.DeliveryChannel", null)
+                        .WithMany()
+                        .HasForeignKey("ChannelId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ReminderService.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ReminderService.Domain.Entities.Team", null)
+                        .WithMany()
+                        .HasForeignKey("TeamId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

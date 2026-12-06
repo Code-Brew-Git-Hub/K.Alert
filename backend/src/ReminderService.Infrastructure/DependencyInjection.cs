@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ReminderService.Application.Abstractions.Persistence;
 using ReminderService.Application.Abstractions.Security;
 using ReminderService.Infrastructure.Persistence;
+using ReminderService.Infrastructure.Persistence.Channels;
 using ReminderService.Infrastructure.Persistence.Teams;
 using ReminderService.Infrastructure.Persistence.Users;
 using ReminderService.Infrastructure.Security;
@@ -24,6 +25,11 @@ public static class DependencyInjection
         services.AddScoped<ITeamMemberRepository, TeamMemberRepository>();
         services.AddScoped<ITeamMemberReader, TeamMemberReader>();
         services.AddScoped<IInvitationRepository, InvitationRepository>();
+        services.AddScoped<IDeliveryChannelReader, DeliveryChannelReader>();
+        services.AddScoped<IDeliveryChannelRepository, DeliveryChannelRepository>();
+        services.AddScoped<ITelegramChannelConnectionStore, TelegramChannelConnectionStore>();
+        services.AddScoped<ITelegramChatConnectionRepository, TelegramChatConnectionRepository>();
+        services.AddSingleton<ITelegramConfirmationLock>(_ => new TelegramConfirmationLock(connectionString));
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<ISecretTokenService, SecretTokenService>();
 
