@@ -34,6 +34,8 @@ public static class DependencyInjection
         services.AddScoped<IReminderReader, ReminderReader>();
         services.AddScoped<IReminderRepository, ReminderRepository>();
         services.AddScoped<IOccurrenceRepository, OccurrenceRepository>();
+        services.AddScoped<IOccurrenceHistoryReader, OccurrenceHistoryReader>();
+        services.AddScoped<IMaintenanceStore, MaintenanceStore>();
         services.AddScoped<IDeliveryRepository, DeliveryRepository>();
         services.AddSingleton<ITelegramConfirmationLock>(_ => new TelegramConfirmationLock(connectionString));
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
