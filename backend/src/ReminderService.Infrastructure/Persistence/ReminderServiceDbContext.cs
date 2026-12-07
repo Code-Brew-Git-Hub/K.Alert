@@ -15,6 +15,9 @@ internal sealed class ReminderServiceDbContext(DbContextOptions<ReminderServiceD
     public DbSet<TeamInvitation> TeamInvitations => Set<TeamInvitation>();
     public DbSet<DeliveryChannel> DeliveryChannels => Set<DeliveryChannel>();
     public DbSet<TelegramChatConnectionRequest> TelegramChatConnectionRequests => Set<TelegramChatConnectionRequest>();
+    public DbSet<Reminder> Reminders => Set<Reminder>();
+    public DbSet<ReminderOccurrence> ReminderOccurrences => Set<ReminderOccurrence>();
+    public DbSet<Delivery> Deliveries => Set<Delivery>();
 
     internal void RequireTransaction()
     {
@@ -43,6 +46,9 @@ internal sealed class ReminderServiceDbContext(DbContextOptions<ReminderServiceD
         modelBuilder.ApplyConfiguration(new TeamInvitationConfiguration());
         modelBuilder.ApplyConfiguration(new DeliveryChannelConfiguration());
         modelBuilder.ApplyConfiguration(new TelegramChatConnectionRequestConfiguration());
+        modelBuilder.ApplyConfiguration(new ReminderConfiguration());
+        modelBuilder.ApplyConfiguration(new ReminderOccurrenceConfiguration());
+        modelBuilder.ApplyConfiguration(new DeliveryConfiguration());
     }
 
     private sealed class UtcDateTimeOffsetConverter()

@@ -23,6 +23,87 @@ namespace ReminderService.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ReminderService.Domain.Entities.Delivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempt_count");
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
+                    b.Property<string>("ChannelTypeSnapshot")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("channel_type_snapshot");
+
+                    b.Property<Guid?>("ClaimToken")
+                        .HasColumnType("uuid")
+                        .HasColumnName("claim_token");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DestinationSnapshot")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("destination_snapshot");
+
+                    b.Property<string>("ExternalMessageId")
+                        .HasColumnType("text")
+                        .HasColumnName("external_message_id");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("text")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset?>("LeaseUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lease_until");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<Guid>("OccurrenceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("occurrence_id");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChannelId");
+
+                    b.HasIndex("OccurrenceId", "ChannelId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_deliveries_occurrence_channel");
+
+                    b.ToTable("deliveries", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_deliveries_attempt_count", "attempt_count >= 0");
+
+                            t.HasCheckConstraint("ck_deliveries_state", "(status IN ('Pending', 'RetryScheduled') AND next_attempt_at IS NOT NULL) OR (status = 'Processing' AND lease_until IS NOT NULL AND claim_token IS NOT NULL) OR (status = 'Sent' AND sent_at IS NOT NULL) OR status IN ('Blocked', 'Cancelled')");
+                        });
+                });
+
             modelBuilder.Entity("ReminderService.Domain.Entities.DeliveryChannel", b =>
                 {
                     b.Property<Guid>("Id")
@@ -77,6 +158,137 @@ namespace ReminderService.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_delivery_channels_telegram_settings", "type <> 'Telegram' OR COALESCE(\n    jsonb_typeof(settings) = 'object'\n    AND jsonb_typeof(settings -> 'chatId') = 'string'\n    AND telegram_chat_id < 0, false)");
                         });
+                });
+
+            modelBuilder.Entity("ReminderService.Domain.Entities.Reminder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateOnly?>("EndLocalDate")
+                        .HasColumnType("date")
+                        .HasColumnName("end_local_date");
+
+                    b.Property<TimeOnly>("LocalTime")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("local_time");
+
+                    b.Property<DateTimeOffset?>("NextOccurrenceAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_occurrence_at");
+
+                    b.Property<int?>("RepeatInterval")
+                        .HasColumnType("integer")
+                        .HasColumnName("repeat_interval");
+
+                    b.Property<string>("RepeatUnit")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("repeat_unit");
+
+                    b.Property<DateOnly>("StartLocalDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_local_date");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("team_id");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("time_zone_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("TeamId");
+
+                    b.HasIndex("NextOccurrenceAt", "Id")
+                        .HasDatabaseName("ix_reminders_due")
+                        .HasFilter("status = 'Active'");
+
+                    b.ToTable("reminders", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_reminders_end_date", "end_local_date IS NULL OR end_local_date >= start_local_date");
+
+                            t.HasCheckConstraint("ck_reminders_repeat", "(repeat_unit = 'None' AND repeat_interval IS NULL) OR (repeat_unit IN ('Day', 'Week', 'Month', 'Year') AND repeat_interval IS NOT NULL AND repeat_interval >= 1)");
+
+                            t.HasCheckConstraint("ck_reminders_status", "(status = 'Active' AND next_occurrence_at IS NOT NULL) OR (status IN ('Paused', 'Completed', 'Deleted') AND next_occurrence_at IS NULL)");
+
+                            t.HasCheckConstraint("ck_reminders_version", "version >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("ReminderService.Domain.Entities.ReminderOccurrence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("ReminderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reminder_id");
+
+                    b.Property<DateTimeOffset>("ScheduledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scheduled_at");
+
+                    b.Property<string>("TextSnapshot")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text_snapshot");
+
+                    b.Property<string>("TitleSnapshot")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title_snapshot");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReminderId", "ScheduledAt")
+                        .IsUnique()
+                        .HasDatabaseName("ux_reminder_occurrences_reminder_schedule");
+
+                    b.ToTable("reminder_occurrences", (string)null);
                 });
 
             modelBuilder.Entity("ReminderService.Domain.Entities.Team", b =>
@@ -334,11 +546,50 @@ namespace ReminderService.Infrastructure.Persistence.Migrations
                     b.ToTable("user_sessions", (string)null);
                 });
 
+            modelBuilder.Entity("ReminderService.Domain.Entities.Delivery", b =>
+                {
+                    b.HasOne("ReminderService.Domain.Entities.DeliveryChannel", null)
+                        .WithMany()
+                        .HasForeignKey("ChannelId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ReminderService.Domain.Entities.ReminderOccurrence", null)
+                        .WithMany()
+                        .HasForeignKey("OccurrenceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ReminderService.Domain.Entities.DeliveryChannel", b =>
                 {
                     b.HasOne("ReminderService.Domain.Entities.Team", null)
                         .WithMany()
                         .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ReminderService.Domain.Entities.Reminder", b =>
+                {
+                    b.HasOne("ReminderService.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ReminderService.Domain.Entities.Team", null)
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ReminderService.Domain.Entities.ReminderOccurrence", b =>
+                {
+                    b.HasOne("ReminderService.Domain.Entities.Reminder", null)
+                        .WithMany()
+                        .HasForeignKey("ReminderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
