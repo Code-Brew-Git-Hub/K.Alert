@@ -48,6 +48,7 @@ public static class DependencyInjection
         services.AddScoped<StartChatConnection>();
         services.AddScoped<GetChatConnection>();
         services.AddScoped<SelectTelegramChat>();
+        services.AddScoped<ConfirmChatConnection>();
 
         services.AddScoped<CreateReminder>();
         services.AddScoped<ListReminders>();

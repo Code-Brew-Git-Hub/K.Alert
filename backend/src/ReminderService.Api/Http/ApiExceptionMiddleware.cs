@@ -63,6 +63,24 @@ internal sealed class ApiExceptionMiddleware(RequestDelegate next, ILogger<ApiEx
                 case ApplicationError.AlreadyTeamMember:
                     return ApiResponse.Error(context, StatusCodes.Status409Conflict,
                         "already_team_member", applicationError.Message);
+                case ApplicationError.ChannelNotFound:
+                    return ApiResponse.Error(context, StatusCodes.Status404NotFound,
+                        "channel_not_found", applicationError.Message);
+                case ApplicationError.ConnectionRequestNotFound:
+                    return ApiResponse.Error(context, StatusCodes.Status404NotFound,
+                        "connection_request_not_found", applicationError.Message);
+                case ApplicationError.ConnectionRequestExpired:
+                    return ApiResponse.Error(context, StatusCodes.Status410Gone,
+                        "connection_request_expired", applicationError.Message);
+                case ApplicationError.ChatNotSelected:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict,
+                        "chat_not_selected", applicationError.Message);
+                case ApplicationError.TelegramChatUnavailable:
+                    return ApiResponse.Error(context, StatusCodes.Status422UnprocessableEntity,
+                        "telegram_chat_unavailable", applicationError.Message);
+                case ApplicationError.TelegramTemporarilyUnavailable:
+                    return ApiResponse.Error(context, StatusCodes.Status503ServiceUnavailable,
+                        "telegram_temporarily_unavailable", applicationError.Message);
             }
         }
 

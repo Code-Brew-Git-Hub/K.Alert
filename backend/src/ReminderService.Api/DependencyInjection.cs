@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using ReminderService.Api.Auth;
+using ReminderService.Api.Channels;
 using ReminderService.Api.Http;
+using ReminderService.Application.Abstractions.Telegram;
 
 namespace ReminderService.Api;
 
@@ -40,5 +42,13 @@ internal static class DependencyInjection
             options.Cookie.SameSite = SameSiteMode.Strict;
         });
         services.AddScoped<ValidateCsrfFilter>();
+
+        services.AddHttpClient<ITelegramConnectionProbe, TelegramConnectionProbe>(client =>
+            {
+                client.BaseAddress = new Uri("https://api.telegram.org/");
+                client.Timeout = TimeSpan.FromSeconds(15);
+            })
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers();
     }
 }
