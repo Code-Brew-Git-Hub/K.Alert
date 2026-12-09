@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using ReminderService.Application.Common;
 
 namespace ReminderService.Api.Http;
 
@@ -19,6 +20,9 @@ internal static class ApiResponse
         {
             StatusCode = statusCode
         };
+
+    public static ObjectResult Page<T, TResponse>(HttpContext context, PagedResult<T> result, Func<T, TResponse> map) =>
+        Success(context, new { items = result.Items.Select(map).ToArray(), result.Page, result.PageSize, result.TotalCount });
 
     public static JsonResult Unauthorized(HttpContext context) =>
         Error(context, StatusCodes.Status401Unauthorized, "unauthorized", "Необходимо войти в сервис");

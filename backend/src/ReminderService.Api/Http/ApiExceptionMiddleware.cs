@@ -81,6 +81,21 @@ internal sealed class ApiExceptionMiddleware(RequestDelegate next, ILogger<ApiEx
                 case ApplicationError.TelegramTemporarilyUnavailable:
                     return ApiResponse.Error(context, StatusCodes.Status503ServiceUnavailable,
                         "telegram_temporarily_unavailable", applicationError.Message);
+                case ApplicationError.ReminderNotFound:
+                    return ApiResponse.Error(context, StatusCodes.Status404NotFound,
+                        "reminder_not_found", applicationError.Message);
+                case ApplicationError.OccurrenceNotFound:
+                    return ApiResponse.Error(context, StatusCodes.Status404NotFound,
+                        "occurrence_not_found", applicationError.Message);
+                case ApplicationError.DeliveryNotFound:
+                    return ApiResponse.Error(context, StatusCodes.Status404NotFound,
+                        "delivery_not_found", applicationError.Message);
+                case ApplicationError.VersionConflict:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict,
+                        "version_conflict", applicationError.Message);
+                case ApplicationError.NoActiveChannels:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict,
+                        "no_active_channels", applicationError.Message);
             }
         }
 
@@ -95,6 +110,15 @@ internal sealed class ApiExceptionMiddleware(RequestDelegate next, ILogger<ApiEx
                     return ApiResponse.Error(context, StatusCodes.Status410Gone, "invitation_expired", domainError.Message);
                 case DomainError.InvitationRevoked:
                     return ApiResponse.Error(context, StatusCodes.Status410Gone, "invitation_revoked", domainError.Message);
+                case DomainError.InvalidReminderState:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict,
+                        "invalid_reminder_state", domainError.Message);
+                case DomainError.NoFutureOccurrences:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict,
+                        "no_future_occurrences", domainError.Message);
+                case DomainError.InvalidDeliveryState:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict,
+                        "invalid_delivery_state", domainError.Message);
             }
         }
 
