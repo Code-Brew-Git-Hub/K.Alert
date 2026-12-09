@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using ReminderService.Application.Auth;
 using ReminderService.Application.Channels;
 using ReminderService.Application.Channels.Telegram;
@@ -10,18 +11,15 @@ using ReminderService.Application.Teams;
 using ReminderService.Application.Teams.Invitations;
 using ReminderService.Application.Teams.Members;
 
-namespace ReminderService.Api;
+namespace ReminderService.Application;
 
-internal static class ApplicationRegistration
+public static class DependencyInjection
 {
-    public static void AddApplication(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(new DeliveryClaimOptions());
         services.AddSingleton(new RetryPolicy());
-        services.AddSingleton(_ => CreateInvitationLinkOptions(configuration));
-        services.AddSingleton(_ => new TelegramConnectionOptions(configuration["Telegram:BotUsername"]
-            ?? throw new InvalidOperationException("Set Telegram:BotUsername.")));
 
         services.AddScoped<UserSessionService>();
         services.AddScoped<RegisterUser>();
@@ -71,14 +69,7 @@ internal static class ApplicationRegistration
         services.AddScoped<PurgeSessions>();
         services.AddScoped<PurgeChatConnections>();
         services.AddScoped<PurgeDeliveryHistory>();
-    }
 
-    private static InvitationLinkOptions CreateInvitationLinkOptions(IConfiguration configuration)
-    {
-        var value = configuration["Invitations:ApplicationBaseUri"];
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var address) || address.UserInfo.Length != 0)
-            throw new InvalidOperationException("Set Invitations:ApplicationBaseUri to the public frontend URL.");
-
-        return new InvitationLinkOptions(address);
+        return services;
     }
 }

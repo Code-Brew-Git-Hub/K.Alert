@@ -1,3 +1,6 @@
+using ReminderService.Application;
+using ReminderService.Application.Channels.Telegram;
+using ReminderService.Application.Teams.Invitations;
 using ReminderService.Infrastructure;
 
 namespace ReminderService.Api;
@@ -11,11 +14,24 @@ public class Program
             ?? throw new InvalidOperationException("Set ConnectionStrings:ReminderService.");
 
         builder.Services.AddInfrastructure(connectionString);
-        builder.Services.AddApplication(builder.Configuration);
+        builder.Services.AddApplication();
+        builder.Services.AddSingleton(provider => CreateInvitationLinkOptions(provider.GetRequiredService<IConfiguration>()));
+        builder.Services.AddSingleton(provider => new TelegramConnectionOptions(
+            provider.GetRequiredService<IConfiguration>()["Telegram:BotUsername"]
+            ?? throw new InvalidOperationException("Set Telegram:BotUsername.")));
         builder.Services.AddControllers();
 
         var app = builder.Build();
         app.MapControllers();
         app.Run();
+    }
+
+    private static InvitationLinkOptions CreateInvitationLinkOptions(IConfiguration configuration)
+    {
+        var value = configuration["Invitations:ApplicationBaseUri"];
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var address) || address.UserInfo.Length != 0)
+            throw new InvalidOperationException("Set Invitations:ApplicationBaseUri to the public frontend URL.");
+
+        return new InvitationLinkOptions(address);
     }
 }
