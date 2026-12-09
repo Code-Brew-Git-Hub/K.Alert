@@ -20,32 +20,22 @@ public sealed class TeamsController(CreateTeam createTeam, GetMyTeams getMyTeams
     {
         var team = await createTeam.ExecuteAsync(new CreateTeamCommand(request.Name ?? string.Empty),
             CurrentUserId, cancellationToken);
-        return ApiResponse.Success(HttpContext, ToResponse(team), StatusCodes.Status201Created);
+        return ApiResponse.Success(HttpContext, TeamResponse.From(team), StatusCodes.Status201Created);
     }
 
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken cancellationToken)
     {
         var teams = await getMyTeams.ExecuteAsync(CurrentUserId, cancellationToken);
-        return ApiResponse.Success(HttpContext, new { items = teams.Select(ToResponse).ToArray() });
+        return ApiResponse.Success(HttpContext, new { items = teams.Select(TeamResponse.From).ToArray() });
     }
 
     [HttpGet("{teamId}")]
     public async Task<IActionResult> Get(Guid teamId, CancellationToken cancellationToken)
     {
         var team = await getTeam.ExecuteAsync(teamId, CurrentUserId, cancellationToken);
-        return ApiResponse.Success(HttpContext, ToResponse(team));
-    }
-
-    private static TeamResponse ToResponse(TeamDetails team)
-    {
-        // PostgreSQL persists timestamps at microsecond precision.
-        var utc = team.CreatedAt.UtcDateTime;
-        var createdAt = utc.AddTicks(-(utc.Ticks % TimeSpan.TicksPerMicrosecond));
-        return new TeamResponse(team.Id, team.Name, createdAt, team.CurrentUserRole.ToString());
+        return ApiResponse.Success(HttpContext, TeamResponse.From(team));
     }
 
     public sealed record CreateTeamRequest(string? Name);
-
-    private sealed record TeamResponse(Guid Id, string Name, DateTime CreatedAt, string CurrentUserRole);
 }

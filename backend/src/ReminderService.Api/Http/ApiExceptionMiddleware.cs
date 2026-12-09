@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using ReminderService.Application.Errors;
+using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.Api.Http;
 
@@ -45,6 +47,36 @@ internal sealed class ApiExceptionMiddleware(RequestDelegate next, ILogger<ApiEx
                 case ApplicationError.TeamNotFound:
                     return ApiResponse.Error(context, StatusCodes.Status404NotFound,
                         "team_not_found", "Команда не найдена");
+                case ApplicationError.Forbidden:
+                    return ApiResponse.Error(context, StatusCodes.Status403Forbidden, "forbidden", applicationError.Message);
+                case ApplicationError.TeamMemberNotFound:
+                    return ApiResponse.Error(context, StatusCodes.Status404NotFound,
+                        "team_member_not_found", applicationError.Message);
+                case ApplicationError.LastOwner:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict, "last_owner", applicationError.Message);
+                case ApplicationError.UseLeaveEndpoint:
+                    return ApiResponse.Error(context, StatusCodes.Status400BadRequest,
+                        "use_leave_endpoint", applicationError.Message);
+                case ApplicationError.InvitationNotFound:
+                    return ApiResponse.Error(context, StatusCodes.Status404NotFound,
+                        "invitation_not_found", applicationError.Message);
+                case ApplicationError.AlreadyTeamMember:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict,
+                        "already_team_member", applicationError.Message);
+            }
+        }
+
+        if (exception is DomainException domainError)
+        {
+            switch (domainError.Error)
+            {
+                case DomainError.InvitationAlreadyAccepted:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict,
+                        "invitation_already_accepted", domainError.Message);
+                case DomainError.InvitationExpired:
+                    return ApiResponse.Error(context, StatusCodes.Status410Gone, "invitation_expired", domainError.Message);
+                case DomainError.InvitationRevoked:
+                    return ApiResponse.Error(context, StatusCodes.Status410Gone, "invitation_revoked", domainError.Message);
             }
         }
 
