@@ -119,6 +119,12 @@ internal sealed class ApiExceptionMiddleware(RequestDelegate next, ILogger<ApiEx
                 case DomainError.InvalidDeliveryState:
                     return ApiResponse.Error(context, StatusCodes.Status409Conflict,
                         "invalid_delivery_state", domainError.Message);
+                case DomainError.DeliveryClaimMismatch:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict, "claim_mismatch", domainError.Message);
+                case DomainError.DeliveryClaimExpired:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict, "claim_expired", "Срок захвата задания истёк");
+                case DomainError.DeliveryResultConflict:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict, "result_conflict", domainError.Message);
             }
         }
 

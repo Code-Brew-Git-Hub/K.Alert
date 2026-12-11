@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,8 +14,6 @@ namespace ReminderService.Api.History;
 [Route("api/v1/teams/{teamId}/occurrences")]
 public sealed class OccurrencesController(ListOccurrences list, GetOccurrenceDetails get) : ControllerBase
 {
-    private static readonly string[] UtcFormats = ["yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'"];
-
     private Guid CurrentUserId => HttpContext.Features.Get<UserDetails>()!.Id;
 
     [HttpGet]
@@ -46,8 +43,7 @@ public sealed class OccurrencesController(ListOccurrences list, GetOccurrenceDet
     {
         if (!Request.Query.TryGetValue(field, out var values))
             return null;
-        if (values.Count != 1 || !DateTimeOffset.TryParseExact(values[0], UtcFormats, CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal, out var value))
+        if (values.Count != 1 || !ApiTimestamp.TryParseUtc(values[0], out var value))
             throw new ApplicationValidationException(field, "Укажите дату и время ISO 8601 в UTC с суффиксом Z.");
         return value;
     }

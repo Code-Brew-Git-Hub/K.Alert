@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using ReminderService.Application.Common;
+using ReminderService.Contracts;
 
 namespace ReminderService.Api.Http;
 
@@ -9,14 +10,14 @@ internal static class ApiResponse
     private static readonly IReadOnlyDictionary<string, string[]> NoErrors = new Dictionary<string, string[]>();
 
     public static ObjectResult Success<T>(HttpContext context, T data, int statusCode = StatusCodes.Status200OK) =>
-        new(new { data, code = (string?)null, message = (string?)null, errors = NoErrors, traceId = context.TraceIdentifier })
+        new(new ApiEnvelope<T>(data, null, null, NoErrors, context.TraceIdentifier))
         {
             StatusCode = statusCode
         };
 
     public static JsonResult Error(HttpContext context, int statusCode, string code, string message,
         IReadOnlyDictionary<string, string[]>? errors = null) =>
-        new(new { data = (object?)null, code, message, errors = errors ?? NoErrors, traceId = context.TraceIdentifier })
+        new(new ApiEnvelope<object>(null, code, message, errors ?? NoErrors, context.TraceIdentifier))
         {
             StatusCode = statusCode
         };

@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using ReminderService.Api.Auth;
+using ReminderService.Api.Background;
 using ReminderService.Api.Channels;
 using ReminderService.Api.Http;
 using ReminderService.Application.Abstractions.Telegram;
+using ReminderService.Application.Deliveries;
 
 namespace ReminderService.Api;
 
@@ -21,6 +23,9 @@ internal static class DependencyInjection
 
         services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName,
+                _ => { })
+            .AddScheme<AuthenticationSchemeOptions, DeliveryWorkerAuthenticationHandler>(
+                DeliveryWorkerAuthenticationHandler.SchemeName,
                 _ => { });
         services.AddAuthorization();
 
@@ -42,6 +47,21 @@ internal static class DependencyInjection
             options.Cookie.SameSite = SameSiteMode.Strict;
         });
         services.AddScoped<ValidateCsrfFilter>();
+
+        services.AddSingleton(BackgroundTaskIntervals.From(builder.Configuration));
+        services.AddHostedService<BackgroundTasks>();
+
+        var lease = builder.Configuration.GetValue<TimeSpan?>("DeliveryWorker:LeaseDuration");
+        if (lease.HasValue)
+        {
+            if (lease.Value <= TimeSpan.Zero)
+                throw new InvalidOperationException("Set DeliveryWorker:LeaseDuration to a positive duration.");
+            services.AddSingleton(new DeliveryClaimOptions { LeaseDuration = lease.Value });
+        }
+
+        var retryIntervals = builder.Configuration.GetSection("DeliveryWorker:RetryIntervals").Get<TimeSpan[]>();
+        if (retryIntervals is not null)
+            services.AddSingleton(new RetryPolicy(retryIntervals));
 
         services.AddHttpClient<ITelegramConnectionProbe, TelegramConnectionProbe>(client =>
             {

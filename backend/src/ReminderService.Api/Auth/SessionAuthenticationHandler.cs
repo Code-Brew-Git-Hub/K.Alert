@@ -16,6 +16,9 @@ internal sealed class SessionAuthenticationHandler(
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
+        if (Context.GetEndpoint()?.Metadata.GetMetadata<DeliveryWorkerOnlyAttribute>() is not null)
+            return AuthenticateResult.NoResult();
+
         var token = SessionCookie.Read(Context);
         if (token is null)
             return AuthenticateResult.NoResult();
