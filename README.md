@@ -21,6 +21,19 @@ API проверяет наступившие сроки каждые 5 секу
 через `DeliveryWorker__RetryIntervals__0`, `DeliveryWorker__RetryIntervals__1` и далее.
 Все значения интервалов задаются в формате .NET TimeSpan, например `00:05:00`.
 
+## Запуск DeliveryWorker
+
+Перед запуском задайте `DeliveryWorker__ApiBaseAddress` с HTTPS-адресом API,
+`DeliveryWorker__ServiceKey` с текущим служебным ключом API и `Telegram__BotToken`
+с токеном бота K.Alert. Ключ и токен передаются через секретную конфигурацию окружения.
+
+```sh
+dotnet run --project backend/src/ReminderService.DeliveryWorker
+```
+
+По умолчанию `DeliveryWorker__MaxConcurrency` равен 1. Тайм-ауты и интервалы
+читаются из секции `DeliveryWorker` в формате .NET TimeSpan.
+
 ## Проверки backend
 
 Из корня репозитория с установленным SDK .NET 10:
