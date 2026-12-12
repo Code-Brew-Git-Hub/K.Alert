@@ -1,3 +1,4 @@
+using ReminderService.Api.Http;
 using ReminderService.Application;
 using ReminderService.Application.Channels.Telegram;
 using ReminderService.Application.Teams.Invitations;
@@ -19,9 +20,12 @@ public class Program
         builder.Services.AddSingleton(provider => new TelegramConnectionOptions(
             provider.GetRequiredService<IConfiguration>()["Telegram:BotUsername"]
             ?? throw new InvalidOperationException("Set Telegram:BotUsername.")));
-        builder.Services.AddControllers();
+        builder.AddHttpApi();
 
         var app = builder.Build();
+        app.UseMiddleware<ApiExceptionMiddleware>();
+        app.UseAuthentication();
+        app.UseAuthorization();
         app.MapControllers();
         app.Run();
     }
