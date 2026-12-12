@@ -13,6 +13,7 @@ public abstract class ReminderScheduleRequest
     public string? TimeZoneId { get; init; }
     public string? RepeatUnit { get; init; }
 
+    [JsonNumberHandling(JsonNumberHandling.Strict)]
     public int? RepeatInterval
     {
         get => IntervalField.Value;
