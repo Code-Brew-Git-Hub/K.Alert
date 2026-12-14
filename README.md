@@ -32,7 +32,15 @@ dotnet run --project backend/src/ReminderService.DeliveryWorker
 ```
 
 По умолчанию `DeliveryWorker__MaxConcurrency` равен 1. Тайм-ауты и интервалы
-читаются из секции `DeliveryWorker` в формате .NET TimeSpan.
+читаются из секции `DeliveryWorker` в формате .NET TimeSpan. После сетевого сбоя
+или ответа 5xx при передаче результата Worker повторяет запрос через 5 секунд
+(`DeliveryWorker__ResultRetryDelay`), после 401 — через 30 секунд
+(`DeliveryWorker__UnauthorizedRetryDelay`).
+
+Worker рассчитывает остаток захвата по заголовку `Date` ответа API на `claim`.
+Если используется обратный прокси, сохраните исходный `Date` от API.
+При отсутствии заголовка в непустой выдаче Worker пропускает отправку.
+После истечения захвата API сможет выдать задания снова.
 
 ## Проверки backend
 

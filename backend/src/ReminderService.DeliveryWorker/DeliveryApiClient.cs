@@ -6,7 +6,7 @@ using ReminderService.Contracts;
 
 namespace ReminderService.DeliveryWorker;
 
-internal sealed record DeliveryClaim(ClaimedDeliveryItem Item, DateTimeOffset? ApiDate, long RequestStarted);
+internal sealed record DeliveryClaim(ClaimedDeliveryItem Item, DateTimeOffset ApiDate, long RequestStarted);
 
 internal sealed class DeliveryApiClient(
     IHttpClientFactory clients,
@@ -36,7 +36,10 @@ internal sealed class DeliveryApiClient(
             || items.DistinctBy(item => item.DeliveryId).Count() != items.Count)
             throw new JsonException("Invalid delivery batch.");
 
-        var apiDate = response.Headers.Date;
+        if (items.Count == 0)
+            return [];
+
+        var apiDate = response.Headers.Date ?? throw new HttpRequestException("Missing API response date.");
         return items.Select(item => new DeliveryClaim(item, apiDate, started)).ToArray();
     }
 

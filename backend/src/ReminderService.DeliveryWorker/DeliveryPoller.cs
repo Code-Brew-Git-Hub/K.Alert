@@ -6,14 +6,36 @@ namespace ReminderService.DeliveryWorker;
 
 internal sealed class DeliveryPoller(
     DeliveryApiClient api,
+    DeliveryProcessor processor,
     IOptions<DeliveryWorkerOptions> options,
     TimeProvider clock,
-    ILogger<DeliveryPoller> logger)
+    ILogger<DeliveryPoller> logger) : BackgroundService
 {
     private readonly DeliveryWorkerOptions settings = options.Value;
 
-    public async Task RunAsync(Func<DeliveryClaim, CancellationToken, Task> process,
-        CancellationToken stoppingToken, CancellationToken processingToken)
+    private readonly CancellationTokenSource processing = new();
+
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        // Stop polling now. Cancel active work only when the host's shutdown budget runs out.
+        using var registration = cancellationToken.Register(processing.Cancel);
+        try
+        {
+            await base.StopAsync(cancellationToken);
+        }
+        finally
+        {
+            processing.Cancel();
+        }
+    }
+
+    public override void Dispose()
+    {
+        base.Dispose();
+        processing.Dispose();
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var active = new List<Task>(settings.MaxConcurrency);
         try
@@ -31,7 +53,7 @@ internal sealed class DeliveryPoller(
                 foreach (var claim in claims)
                 {
                     stoppingToken.ThrowIfCancellationRequested();
-                    active.Add(ProcessAsync(claim, process, processingToken));
+                    active.Add(ProcessAsync(claim, processing.Token));
                 }
             }
         }
@@ -73,12 +95,11 @@ internal sealed class DeliveryPoller(
         return [];
     }
 
-    private async Task ProcessAsync(DeliveryClaim claim, Func<DeliveryClaim, CancellationToken, Task> process,
-        CancellationToken processingToken)
+    private async Task ProcessAsync(DeliveryClaim claim, CancellationToken processingToken)
     {
         try
         {
-            await process(claim, processingToken);
+            await processor.ProcessAsync(claim, processingToken);
         }
         catch (OperationCanceledException) when (processingToken.IsCancellationRequested)
         {
