@@ -31,6 +31,7 @@ internal static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<DeliveryApiClient>();
         services.AddSingleton<DeliveryPoller>();
+        services.AddSingleton<TelegramSender>();
 
         services.AddHttpClient(DeliveryApiClientName, (provider, client) =>
             {
