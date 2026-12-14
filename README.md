@@ -8,6 +8,19 @@
 - [Модель данных](docs/04-data-model.md)
 - [Контракты API](docs/05-api-contracts.md)
 
+## Служебное API и фоновые задачи
+
+Для служебных запросов DeliveryWorker нужен HTTPS и заголовок `Authorization: Bearer <ключ>`.
+На API задайте `DeliveryWorker__ServiceKey`, а при ротации добавьте старый ключ в
+`DeliveryWorker__PreviousServiceKey`. Оба значения передаются через секретную конфигурацию.
+
+API проверяет наступившие сроки каждые 5 секунд и запускает очистку раз в сутки.
+Интервалы можно переопределить через `BackgroundTasks__SchedulingInterval`,
+`BackgroundTasks__CleanupInterval` и `BackgroundTasks__CleanupRetryInterval`.
+Срок захвата задаётся через `DeliveryWorker__LeaseDuration`, интервалы повторов —
+через `DeliveryWorker__RetryIntervals__0`, `DeliveryWorker__RetryIntervals__1` и далее.
+Все значения интервалов задаются в формате .NET TimeSpan, например `00:05:00`.
+
 ## Проверки backend
 
 Из корня репозитория с установленным SDK .NET 10:
