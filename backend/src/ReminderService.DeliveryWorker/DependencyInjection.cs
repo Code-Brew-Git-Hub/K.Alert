@@ -29,6 +29,8 @@ internal static class DependencyInjection
             .ValidateOnStart();
 
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<DeliveryApiClient>();
+        services.AddSingleton<DeliveryPoller>();
 
         services.AddHttpClient(DeliveryApiClientName, (provider, client) =>
             {
