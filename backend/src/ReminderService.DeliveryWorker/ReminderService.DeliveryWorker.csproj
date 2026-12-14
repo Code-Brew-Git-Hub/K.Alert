@@ -12,6 +12,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="ReminderService.UnitTests"/>
         <ProjectReference Include="..\ReminderService.Contracts\ReminderService.Contracts.csproj"/>
     </ItemGroup>
 
