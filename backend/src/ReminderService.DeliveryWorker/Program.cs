@@ -7,6 +7,7 @@ public static class Program
     public static int Main(string[] args)
     {
         var builder = Host.CreateApplicationBuilder(args);
+        FileSecrets.Load(builder.Configuration, "DeliveryWorker:ServiceKey", "Telegram:BotToken");
         builder.Services.AddDeliveryWorker(builder.Configuration);
 
         using var host = builder.Build();

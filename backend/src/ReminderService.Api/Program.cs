@@ -11,9 +11,17 @@ public class Program
     public static void Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        var config = builder.Configuration;
+        FileSecrets.Load(config, "Database:Password");
         var connectionString = builder.Configuration.GetConnectionString("ReminderService")
             ?? throw new InvalidOperationException("Set ConnectionStrings:ReminderService.");
 
+        if (config["Database:Password"] is { } password)
+            connectionString = new Npgsql.NpgsqlConnectionStringBuilder(connectionString)
+                { Password = password }.ConnectionString;
+
+        FileSecrets.Load(config, "DeliveryWorker:ServiceKey", "DeliveryWorker:PreviousServiceKey",
+            "Telegram:BotToken", "Telegram:WebhookSecret");
         builder.Services.AddInfrastructure(connectionString);
         builder.Services.AddApplication();
         builder.Services.AddSingleton(provider => CreateInvitationLinkOptions(provider.GetRequiredService<IConfiguration>()));

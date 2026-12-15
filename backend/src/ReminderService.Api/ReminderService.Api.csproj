@@ -12,4 +12,7 @@
         <ProjectReference Include="..\ReminderService.Infrastructure\ReminderService.Infrastructure.csproj"/>
     </ItemGroup>
 
+    <ItemGroup>
+        <Compile Include="../FileSecrets.cs" Link="FileSecrets.cs"/>
+    </ItemGroup>
 </Project>

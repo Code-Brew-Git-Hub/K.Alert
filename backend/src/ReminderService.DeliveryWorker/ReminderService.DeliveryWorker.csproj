@@ -16,4 +16,7 @@
         <ProjectReference Include="..\ReminderService.Contracts\ReminderService.Contracts.csproj"/>
     </ItemGroup>
 
+    <ItemGroup>
+        <Compile Include="../FileSecrets.cs" Link="FileSecrets.cs"/>
+    </ItemGroup>
 </Project>
