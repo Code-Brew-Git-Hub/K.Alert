@@ -41,11 +41,21 @@ public class Program
         if (config.GetValue<int?>("InternalPort") is { } port)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
+            foreach (var name in new[] { "DeliveryWorker:ServiceKey", "DeliveryWorker:PreviousServiceKey" })
+            {
+                var key = config[name];
+                if (name.EndsWith("PreviousServiceKey", StringComparison.Ordinal) && string.IsNullOrEmpty(key))
+                    continue;
+                if (key is not { Length: 43 } || !System.Buffers.Text.Base64Url.IsValid(key))
+                    throw new InvalidOperationException($"Invalid {name}.");
+            }
             app.UseRouting();
             app.Use(async (context, next) =>
             {
                 var internalOnly = context.GetEndpoint()?.Metadata.GetMetadata<Auth.DeliveryWorkerOnlyAttribute>() != null;
-                if (internalOnly != (context.Connection.LocalPort == port))
+                var readiness = context.GetEndpoint()?.Metadata.GetMetadata<IEndpointNameMetadata>()
+                    ?.EndpointName == "Readiness";
+                if (!readiness && internalOnly != (context.Connection.LocalPort == port))
                 {
                     context.Response.StatusCode = StatusCodes.Status404NotFound;
                     return;
@@ -64,7 +74,7 @@ public class Program
             await using var command = new Npgsql.NpgsqlCommand("SELECT 1 FROM deliveries LIMIT 1", db);
             await command.ExecuteScalarAsync(cancellation);
             return Results.Ok();
-        });
+        }).WithName("Readiness");
         app.Run();
     }
 

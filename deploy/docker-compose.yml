@@ -63,7 +63,7 @@ services:
       DeliveryWorker__PreviousServiceKeyFile: /run/secrets/previous_service_key
       DeliveryWorker__LeaseDuration: ${LEASE_DURATION:-00:05:00}
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "--cacert", "/run/secrets/ca.crt", "https://localhost:8081/health/ready"]
+      test: ["CMD", "curl", "-fsS", "--cacert", "/run/secrets/ca.crt", "https://api:8443/health/ready"]
       interval: 5s
       timeout: 4s
       retries: 12
