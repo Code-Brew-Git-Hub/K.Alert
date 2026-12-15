@@ -1,0 +1,4 @@
+# Use with a separate project name and empty volumes.
+secrets:
+  telegram_bot_token:
+    file: ./scripts/test-token.txt
