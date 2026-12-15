@@ -14,6 +14,13 @@ namespace ReminderService.Infrastructure;
 
 public static class DependencyInjection
 {
+    public static async Task MigrateAsync(string connectionString)
+    {
+        var options = new DbContextOptionsBuilder<ReminderServiceDbContext>().UseNpgsql(connectionString);
+        await using var db = new ReminderServiceDbContext(options.Options);
+        await db.Database.MigrateAsync();
+    }
+
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);

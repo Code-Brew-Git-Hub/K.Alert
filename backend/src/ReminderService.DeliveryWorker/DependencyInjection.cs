@@ -1,4 +1,5 @@
 using System.Buffers.Text;
+using System.Security.Cryptography.X509Certificates;
 using System.Net.Http.Headers;
 using Microsoft.Extensions.Options;
 
@@ -42,7 +43,21 @@ internal static class DependencyInjection
                 // Claim and result calls have separate per-request deadlines.
                 client.Timeout = Timeout.InfiniteTimeSpan;
             })
-            .ConfigurePrimaryHttpMessageHandler(CreateHttpHandler)
+            .ConfigurePrimaryHttpMessageHandler(() =>
+            {
+                var handler = CreateHttpHandler();
+                if (configuration["DeliveryWorker:CaFile"] is { } path)
+                {
+                    handler.SslOptions.CertificateChainPolicy = new X509ChainPolicy
+                    {
+                        TrustMode = X509ChainTrustMode.CustomRootTrust,
+                        CustomTrustStore = { X509Certificate2.CreateFromPem(File.ReadAllText(path)) },
+                        RevocationMode = X509RevocationMode.NoCheck,
+                        ApplicationPolicy = { new("1.3.6.1.5.5.7.3.1") }
+                    };
+                }
+                return handler;
+            })
             .RemoveAllLoggers();
 
         services.AddHttpClient(TelegramClientName, (provider, client) =>

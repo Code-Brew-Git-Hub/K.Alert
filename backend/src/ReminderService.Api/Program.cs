@@ -11,9 +11,23 @@ public class Program
     public static void Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        var config = builder.Configuration;
+        FileSecrets.Load(config, "Database:Password");
         var connectionString = builder.Configuration.GetConnectionString("ReminderService")
             ?? throw new InvalidOperationException("Set ConnectionStrings:ReminderService.");
 
+        if (config["Database:Password"] is { } password)
+            connectionString = new Npgsql.NpgsqlConnectionStringBuilder(connectionString)
+            { Password = password }.ConnectionString;
+
+        if (args is ["--migrate"])
+        {
+            Infrastructure.DependencyInjection.MigrateAsync(connectionString).GetAwaiter().GetResult();
+            return;
+        }
+
+        FileSecrets.Load(config, "DeliveryWorker:ServiceKey", "DeliveryWorker:PreviousServiceKey",
+            "Telegram:BotToken", "Telegram:WebhookSecret");
         builder.Services.AddInfrastructure(connectionString);
         builder.Services.AddApplication();
         builder.Services.AddSingleton(provider => CreateInvitationLinkOptions(provider.GetRequiredService<IConfiguration>()));
@@ -24,9 +38,43 @@ public class Program
 
         var app = builder.Build();
         app.UseMiddleware<ApiExceptionMiddleware>();
+        if (config.GetValue<int?>("InternalPort") is { } port)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
+            foreach (var name in new[] { "DeliveryWorker:ServiceKey", "DeliveryWorker:PreviousServiceKey" })
+            {
+                var key = config[name];
+                if (name.EndsWith("PreviousServiceKey", StringComparison.Ordinal) && string.IsNullOrEmpty(key))
+                    continue;
+                if (key is not { Length: 43 } || !System.Buffers.Text.Base64Url.IsValid(key))
+                    throw new InvalidOperationException($"Invalid {name}.");
+            }
+            app.UseRouting();
+            app.Use(async (context, next) =>
+            {
+                var internalOnly = context.GetEndpoint()?.Metadata.GetMetadata<Auth.DeliveryWorkerOnlyAttribute>() != null;
+                var readiness = context.GetEndpoint()?.Metadata.GetMetadata<IEndpointNameMetadata>()
+                    ?.EndpointName == "Readiness";
+                if (!readiness && internalOnly != (context.Connection.LocalPort == port))
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return;
+                }
+                await next(context);
+            });
+        }
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();
+        app.MapGet("/health/live", () => Results.Ok());
+        app.MapGet("/health/ready", async (CancellationToken cancellation) =>
+        {
+            await using var db = new Npgsql.NpgsqlConnection(connectionString);
+            await db.OpenAsync(cancellation);
+            await using var command = new Npgsql.NpgsqlCommand("SELECT 1 FROM deliveries LIMIT 1", db);
+            await command.ExecuteScalarAsync(cancellation);
+            return Results.Ok();
+        }).WithName("Readiness");
         app.Run();
     }
 

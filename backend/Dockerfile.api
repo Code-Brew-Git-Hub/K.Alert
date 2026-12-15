@@ -1,0 +1,18 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY src/ReminderService.Contracts/*.csproj ReminderService.Contracts/
+COPY src/ReminderService.Domain/*.csproj ReminderService.Domain/
+COPY src/ReminderService.Application/*.csproj ReminderService.Application/
+COPY src/ReminderService.Infrastructure/*.csproj ReminderService.Infrastructure/
+COPY src/ReminderService.Api/*.csproj ReminderService.Api/
+RUN dotnet restore ReminderService.Api
+COPY src/ .
+RUN dotnet publish ReminderService.Api -c Release --no-restore -o /out
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+    && mkdir /keys && chown app:app /keys
+WORKDIR /app
+COPY --from=build /out/ .
+USER app
+ENTRYPOINT ["dotnet", "ReminderService.Api.dll"]
