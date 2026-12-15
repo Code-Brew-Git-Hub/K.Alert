@@ -32,6 +32,21 @@ public class Program
 
         var app = builder.Build();
         app.UseMiddleware<ApiExceptionMiddleware>();
+        if (config.GetValue<int?>("InternalPort") is { } port)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
+            app.UseRouting();
+            app.Use(async (context, next) =>
+            {
+                var internalOnly = context.GetEndpoint()?.Metadata.GetMetadata<Auth.DeliveryWorkerOnlyAttribute>() != null;
+                if (internalOnly != (context.Connection.LocalPort == port))
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return;
+                }
+                await next(context);
+            });
+        }
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();
