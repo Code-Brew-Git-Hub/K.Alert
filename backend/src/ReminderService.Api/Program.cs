@@ -20,6 +20,12 @@ public class Program
             connectionString = new Npgsql.NpgsqlConnectionStringBuilder(connectionString)
                 { Password = password }.ConnectionString;
 
+        if (args is ["--migrate"])
+        {
+            Infrastructure.DependencyInjection.MigrateAsync(connectionString).GetAwaiter().GetResult();
+            return;
+        }
+
         FileSecrets.Load(config, "DeliveryWorker:ServiceKey", "DeliveryWorker:PreviousServiceKey",
             "Telegram:BotToken", "Telegram:WebhookSecret");
         builder.Services.AddInfrastructure(connectionString);
@@ -50,6 +56,15 @@ public class Program
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();
+        app.MapGet("/health/live", () => Results.Ok());
+        app.MapGet("/health/ready", async (CancellationToken cancellation) =>
+        {
+            await using var db = new Npgsql.NpgsqlConnection(connectionString);
+            await db.OpenAsync(cancellation);
+            await using var command = new Npgsql.NpgsqlCommand("SELECT 1 FROM deliveries LIMIT 1", db);
+            await command.ExecuteScalarAsync(cancellation);
+            return Results.Ok();
+        });
         app.Run();
     }
 

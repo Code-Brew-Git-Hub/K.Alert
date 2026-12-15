@@ -2,6 +2,7 @@ namespace ReminderService.DeliveryWorker;
 
 internal sealed class DeliveryWorkerOptions
 {
+    public string? HeartbeatFile { get; set; }
     public string ApiBaseAddress { get; set; } = "";
     public string ServiceKey { get; set; } = "";
     public int MaxConcurrency { get; set; } = 1;

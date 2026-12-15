@@ -73,6 +73,8 @@ internal sealed class DeliveryPoller(
         try
         {
             var claims = await api.ClaimAsync(available, stoppingToken);
+            if (settings.HeartbeatFile is { } path)
+                File.WriteAllText(path, "ok");
             if (claims.Count > 0)
                 return claims;
 
