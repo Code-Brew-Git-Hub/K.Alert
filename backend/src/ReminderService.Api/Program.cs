@@ -18,7 +18,7 @@ public class Program
 
         if (config["Database:Password"] is { } password)
             connectionString = new Npgsql.NpgsqlConnectionStringBuilder(connectionString)
-                { Password = password }.ConnectionString;
+            { Password = password }.ConnectionString;
 
         if (args is ["--migrate"])
         {
