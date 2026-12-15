@@ -1,0 +1,118 @@
+name: kalert
+
+x-db: &db
+  ConnectionStrings__ReminderService: Host=postgres;Database=kalert;Username=kalert
+  Database__PasswordFile: /run/secrets/postgres_password
+
+x-api: &api
+  build:
+    context: ../backend
+    dockerfile: Dockerfile.api
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    networks: [database]
+    environment:
+      POSTGRES_DB: kalert
+      POSTGRES_USER: kalert
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kalert"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+
+  migrator:
+    <<: *api
+    command: ["--migrate"]
+    networks: [database]
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment: *db
+    secrets: [postgres_password]
+
+  api:
+    <<: *api
+    restart: unless-stopped
+    depends_on:
+      migrator: {condition: service_completed_successfully}
+    networks: [database, backend, api_out]
+    ports: ["${PUBLIC_BIND:-127.0.0.1}:${PUBLIC_PORT:-8081}:8081"]
+    volumes: [keys:/keys]
+    secrets: [postgres_password, delivery_service_key, previous_service_key, telegram_bot_token, telegram_webhook_secret, ca.crt, api.crt, api.key, public.crt, public.key]
+    environment:
+      <<: *db
+      ASPNETCORE_ENVIRONMENT: Production
+      InternalPort: 8443
+      Kestrel__Endpoints__Internal__Url: https://+:8443
+      Kestrel__Endpoints__Internal__Certificate__Path: /run/secrets/api.crt
+      Kestrel__Endpoints__Internal__Certificate__KeyPath: /run/secrets/api.key
+      Kestrel__Endpoints__Public__Url: https://+:8081
+      Kestrel__Endpoints__Public__Certificate__Path: /run/secrets/public.crt
+      Kestrel__Endpoints__Public__Certificate__KeyPath: /run/secrets/public.key
+      DataProtection__KeyRingPath: /keys
+      Invitations__ApplicationBaseUri: ${FRONTEND_URL:?Set FRONTEND_URL}
+      Telegram__BotUsername: ${BOT_USERNAME:?Set BOT_USERNAME}
+      Telegram__BotTokenFile: /run/secrets/telegram_bot_token
+      Telegram__WebhookSecretFile: /run/secrets/telegram_webhook_secret
+      DeliveryWorker__ServiceKeyFile: /run/secrets/delivery_service_key
+      DeliveryWorker__PreviousServiceKeyFile: /run/secrets/previous_service_key
+      DeliveryWorker__LeaseDuration: ${LEASE_DURATION:-00:05:00}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--cacert", "/run/secrets/ca.crt", "https://localhost:8081/health/ready"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  worker:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.delivery
+    restart: unless-stopped
+    stop_grace_period: 105s
+    scale: ${WORKERS:-2}
+    networks: [backend, worker_out]
+    depends_on:
+      api: {condition: service_healthy}
+    secrets: [delivery_service_key, telegram_bot_token, ca.crt]
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      DeliveryWorker__ApiBaseAddress: https://api:8443
+      DeliveryWorker__CaFile: /run/secrets/ca.crt
+      DeliveryWorker__ServiceKeyFile: /run/secrets/delivery_service_key
+      Telegram__BotTokenFile: /run/secrets/telegram_bot_token
+      DeliveryWorker__MaxConcurrency: ${MAX_CONCURRENCY:-3}
+      DeliveryWorker__EmptyPollDelay: ${EMPTY_POLL_DELAY:-00:00:02}
+      DeliveryWorker__LeaseDuration: ${LEASE_DURATION:-00:05:00}
+      DeliveryWorker__HeartbeatFile: /tmp/heartbeat
+    healthcheck:
+      test: ["CMD-SHELL", "find /tmp/heartbeat -mmin -6 | grep -q heartbeat"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+
+volumes:
+  pgdata:
+  keys:
+
+networks:
+  database: {internal: true}
+  backend: {internal: true}
+  api_out:
+  worker_out:
+
+secrets:
+  postgres_password: {file: ./secrets/postgres_password}
+  delivery_service_key: {file: ./secrets/delivery_service_key}
+  previous_service_key: {file: ./secrets/previous_service_key}
+  telegram_bot_token: {file: ./secrets/telegram_bot_token}
+  telegram_webhook_secret: {file: ./secrets/telegram_webhook_secret}
+  ca.crt: {file: ./certificates/ca.crt}
+  api.crt: {file: ./certificates/api.crt}
+  api.key: {file: ./certificates/api.key}
+  public.crt: {file: ./certificates/public.crt}
+  public.key: {file: ./certificates/public.key}

@@ -2,6 +2,7 @@ namespace ReminderService.DeliveryWorker;
 
 internal sealed class DeliveryWorkerOptions
 {
+    public TimeSpan LeaseDuration { get; set; } = TimeSpan.FromMinutes(5);
     public string? HeartbeatFile { get; set; }
     public string ApiBaseAddress { get; set; } = "";
     public string ServiceKey { get; set; } = "";
@@ -28,6 +29,7 @@ internal sealed class DeliveryWorkerOptions
             || !ValidDelay(ResultRetryDelay) || !ValidDelay(UnauthorizedRetryDelay))
             return false;
 
-        return MinimumLeaseRemaining - LeaseSafetyMargin >= TelegramSendTimeout + ResultRequestTimeout;
+        return LeaseDuration - ClaimRequestTimeout >= MinimumLeaseRemaining
+               && MinimumLeaseRemaining - LeaseSafetyMargin >= TelegramSendTimeout + ResultRequestTimeout;
     }
 }
