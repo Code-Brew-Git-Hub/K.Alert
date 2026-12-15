@@ -1,14 +1,24 @@
+using Microsoft.Extensions.Options;
+
 namespace ReminderService.DeliveryWorker;
 
-public class Program
+public static class Program
 {
-    public static void Main(string[] args)
+    public static int Main(string[] args)
     {
-        var builder = WebApplication.CreateBuilder(args);
-        var app = builder.Build();
+        var builder = Host.CreateApplicationBuilder(args);
+        builder.Services.AddDeliveryWorker(builder.Configuration);
 
-        app.MapGet("/", () => "Hello World!");
-
-        app.Run();
+        using var host = builder.Build();
+        try
+        {
+            host.Run();
+            return 0;
+        }
+        catch (OptionsValidationException)
+        {
+            // The host logs configuration validation failures during startup.
+            return 1;
+        }
     }
 }
