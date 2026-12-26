@@ -1,14 +1,17 @@
 import {useEffect,useState} from 'react'
-import {Link,Navigate,useLocation,useSearchParams} from 'react-router'
+import {Link,Navigate,useNavigate,useLocation,useSearchParams} from 'react-router'
 import {ApiError,latest,request,type Page} from './api'
 import {CreateReminder} from './CreateReminder'
+import {Dialog} from './ChannelUI'
+import {managementError} from './management'
 import {State} from './State'
 import './reminders.css'
 
 const labels={Active:'Активно',Paused:'На паузе',Completed:'Завершено'}
 const units={Day:'дн.',Week:'нед.',Month:'мес.',Year:'г.'}
 const repeats={Day:'Каждый день',Week:'Каждую неделю',Month:'Каждый месяц',Year:'Каждый год'}
-type Reminder={
+export type Reminder={
+  version:string,
   id:string,title:string,text:string,status:keyof typeof labels,
   startLocalDate:string,endLocalDate:string|null,localTime:string,timeZoneId:string,
   repeatUnit:'None'|keyof typeof units,repeatInterval:number|null,nextOccurrenceAt:string|null
@@ -39,11 +42,41 @@ function next(r:Reminder){
 function Badge({item}:{item:Reminder}){
   return <small className={item.status.toLowerCase()}>{labels[item.status]}</small>
 }
-function Detail({item:r,back,team}:{item:Reminder,back:string,team:string}){
+function Detail({item:r,back,team,id,owner,userId,update}:{id:string,owner:boolean,userId:string,update:(value:Reminder)=>void,item:Reminder,back:string,team:string}){
+  const navigate=useNavigate()
+  const [editing,edit]=useState(false)
+  const [action,ask]=useState<'pause'|'resume'|'delete'>()
+  const [busy,wait]=useState(false)
+  const [error,fail]=useState('')
+  const path='/teams/'+id+'/reminders/'+r.id
+  async function apply(){
+    if(!action||busy)return
+    wait(true)
+    try{
+      if(action==='delete'){
+        await request(path+'?version='+encodeURIComponent(r.version),'DELETE')
+        navigate(back,{replace:true})
+      }else update(await request<Reminder>(path+'/'+action,'POST',{version:r.version}))
+      fail('')
+    }catch(e){fail(managementError(e,owner))}
+    finally{wait(false);ask(undefined)}
+  }
+  if(editing)return <CreateReminder {...{id,owner,userId,back}} edit={{item:r,finish:value=>{update(value);edit(false);fail('')}}}/>
   return <>
     <h1 className="remTitle">{r.title}</h1>
     <div className="remHint">Напоминание команды «{team}».</div>
-    <div className="remBar"><Badge item={r}/><Link to={back}>К списку напоминаний</Link></div>
+    <div className="remBar"><Badge item={r}/><div className="manage">
+      <button onClick={()=>edit(true)}>Редактировать</button>
+      {r.status==='Active' && <button onClick={()=>ask('pause')}>На паузу</button>}
+      {r.status==='Paused' && <button onClick={()=>ask('resume')}>Возобновить</button>}
+      <button aria-label="Удалить напоминание" onClick={()=>ask('delete')}>Удалить</button>
+    </div></div>
+    {error && <p role="alert">{error} <button onClick={()=>window.location.reload()}>Обновить карточку</button></p>}
+    {action && <Dialog title={{pause:'Приостановить напоминание?',resume:'Возобновить напоминание?',delete:'Удалить напоминание?'}[action]} busy={busy} close={()=>ask(undefined)}>
+      <p>{action==='pause'?<>Во время паузы могут прийти только те сообщения, которые уже попали в очередь на отправку.<br/><br/>Когда вы снимете паузу, напоминание снова будет приходить по расписанию. Пропущенные сообщения не отправятся.</>:action==='resume'?'Пропущенные за время паузы сообщения не отправятся.':'Новые срабатывания прекратятся. История сохранится. Отменить удаление нельзя.'}</p>
+      <div className="actions"><button disabled={busy} onClick={apply} className={action==='delete'?'primary danger':'primary'}>{busy?'Подождите…':{pause:'Приостановить',resume:'Возобновить',delete:'Удалить'}[action]}</button>
+      <button disabled={busy} onClick={()=>ask(undefined)}>Отмена</button></div>
+    </Dialog>}
     <div className="remDetail">
       <section><h2>Сообщение</h2><strong>{r.title}</strong>
         <div className="remText">{r.text}</div>
@@ -58,6 +91,7 @@ function Detail({item:r,back,team}:{item:Reminder,back:string,team:string}){
         <p className="remHint">Все активные Telegram-чаты команды</p>
       </section>
     </div>
+    <p><Link to={back}>К списку напоминаний</Link></p>
   </>
 }
 
@@ -100,7 +134,7 @@ export function Reminders({id,team,owner,userId}:{userId:string,id:string,team:s
   const unavailable=error instanceof ApiError && [400,403,404].includes(error.status)
   const pending=error?<State title={unavailable?'Напоминание или команда недоступны':'Не удалось загрузить данные'}
     retry={unavailable?undefined:()=>{set(undefined);retry(n=>n+1)}}/>:<State title="Загружаем…"/>
-  if(detail)return data && 'title' in data?<Detail item={data} team={team} back={back}/>:<>{pending}<Link to={back}>К списку напоминаний</Link></>
+  if(detail)return data && 'title' in data?<Detail key={path} {...{id,owner,userId}} update={value=>set(current=>current?.path===path?{path,data:value}:current)} item={data} team={team} back={back}/>:<>{pending}<Link to={back}>К списку напоминаний</Link></>
   const list=data && 'items' in data?data:undefined
   const pages=Math.ceil((list?.totalCount??0)/20)
   return <>
@@ -125,5 +159,3 @@ export function Reminders({id,team,owner,userId}:{userId:string,id:string,team:s
     <p>Время каждого напоминания указано в его часовом поясе.</p>
   </>
 }
-
-

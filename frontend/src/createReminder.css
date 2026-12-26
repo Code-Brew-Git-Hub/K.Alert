@@ -20,3 +20,32 @@
 .schedulePreview{border-radius:8px;background:#edf5ff;color:#184f81;padding:14px 18px}
 .schedulePreview ol{margin:6px 0 0;padding-left:22px;line-height:24px}
 .repeatSummary{margin-top:10px;font-weight:600;color:#185789}
+.manage{display:flex;gap:12px}
+.manage button{padding:0 24px;height:40px;border:1px solid #ccc;border-radius:6px;color:#222}
+.manage button:hover{background:#fff}
+.manage button:last-child{color:#af192d}
+.editLayout{display:grid;grid-template-columns:minmax(0,1.94fr) minmax(310px,1fr);gap:32px;max-width:1112px;margin-top:24px}
+.editLayout .newReminder,.editSide section{margin:0;padding:16px 32px;background:white;border-radius:12px;border:1px solid #dedede;min-width:0}
+.editLayout fieldset{display:block}
+.editLayout fieldset section{padding:0;border:none}
+.editLayout label{margin-top:12px}
+.editLayout section:first-child label:first-child{margin-top:0}
+.editLayout textarea{height:72px}
+.editLayout .pair{grid-template-columns:1fr 1fr}
+.editLayout fieldset section+section,.editLayout .formActions{border-top:1px solid #dedede;border-radius:0;padding-top:12px;margin-top:12px}
+.editLayout h2{font-size:18px;line-height:24px}
+.editSide{overflow-wrap:anywhere}
+.editSide section{padding:24px}
+.editSide h2{margin-bottom:20px}
+.editSide section>strong{font-size:22px}
+.editSide p{color:#606060;margin:12px 0}
+.versionWarning{background:#fff4d6;color:#805000;padding:20px;border-radius:10px;margin:24px 0;line-height:24px}
+.editSide button{text-align:left;text-decoration:underline}
+@media(max-width:1050px){.editLayout{grid-template-columns:1fr}}
+.editLayout .endToggle{display:flex;align-items:center;gap:8px}
+.editLayout .endToggle input{margin:0;width:16px;height:16px}
+.editLayout .formActions .primary{width:204px}
+.editLayout .channelInfo,.newReminder [role=alert] .channelInfo{background:#fff4d6;color:#805000}
+.editLayout .remHint{margin-top:5px}
+.editLayout label{margin-top:10px}
+.editLayout textarea{margin-bottom:0}
