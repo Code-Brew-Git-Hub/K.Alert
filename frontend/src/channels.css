@@ -1,0 +1,32 @@
+.row .addChannel{min-width:248px}
+.channels th:first-child{width:38.7%}
+.channels th:nth-child(2){width:19.8%}
+.channels th:nth-child(3){width:21.6%}
+.channelInfo{position:relative;background:#edf5ff;color:#185789;padding:16px 16px 16px 48px;border-radius:8px;line-height:20px}
+.channelInfo svg{position:absolute;left:16px;top:calc(50% - 8px)}
+.channelInfo div{margin-top:4px;font-size:13px;line-height:19px}
+.setting,.channelDialog p{margin:16px 0;color:#727272;line-height:28px}
+.setting> :first-child{float:right}
+.channelDialog .remove{color:#b0001e}
+.channelDialog .danger{background:#c90022}
+.channelDialog .actions,.connect .actions{display:flex;gap:12px;margin-top:24px}
+.channelDialog .actions .primary:not(.danger){padding:0 24px}
+.connect{display:grid;grid-template-columns:minmax(0,1fr) 33%;gap:32px;margin-top:24px;align-items:start}
+.connect section{padding:32px;background:white;border-radius:12px;border:1px solid #dedede}
+.connect section+section{padding:28px}
+.connect section+section h2{margin-top:16px;font-size:18px}
+.connect section+section button{font-size:12px}
+.connect h2{font-size:20px;line-height:28px;margin-bottom:16px}
+.connect p{color:#727272;margin:8px 0 16px;line-height:22px}
+.connect p[role=alert]{color:#ad2525}
+.connect hr{border:0;border-top:1px solid #dedede;margin:24px 0}
+.connect .choose{width:268px}
+.choose img{filter:brightness(0) invert(1)}
+.connect .actions .primary{width:300px;min-width:0}
+.connect .actions button:last-child{border:1px solid #dedede;border-radius:6px;color:#222;height:40px;min-width:100px}
+.connect button:disabled,.addChannel:disabled{opacity:.55;cursor:default;text-decoration:none}
+@media(max-width:1100px){.connect{grid-template-columns:1fr}}
+
+.connect .primary,.channelDialog .primary,.row .addChannel{font-weight:450}
+.channelDialog .setting{margin-top:18px}
+.channelDialog .danger:hover{background:#aa001d}

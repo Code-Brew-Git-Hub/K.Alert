@@ -1,0 +1,21 @@
+.createTeam{position:fixed;inset:0;margin:auto;padding:32px;width:min(600px,94vw);border:0;border-radius:12px;color:#222;box-shadow:0 12px 32px #0002}
+.createTeam::backdrop{background:rgba(17,29,44,.32)}
+.createTeam h2{font-size:24px;line-height:32px;margin:0 0 24px}
+.createTeam .dismiss{position:absolute;top:32px;right:32px;width:32px;height:32px;font-size:23px;font-weight:300;color:#727272}
+.createTeam label{display:block;line-height:20px;margin-bottom:8px}
+.createTeam input{display:block;height:40px;width:100%;border:1px solid #ccc;border-radius:4px;padding:0 12px;font:inherit}
+.createTeam input:focus{outline:2px solid #0072c6;outline-offset:-2px}
+.createTeam input[aria-invalid=true]{border-color:#ad2525}
+.createTeam [role=alert]{margin-top:6px}
+.createTeam p{color:#727272;margin:16px 0 24px}
+.createTeam .actions{display:flex;gap:12px}
+.createTeam .actions button{height:40px;min-width:112px;border-radius:6px}
+.createTeam .actions button:last-child{border:1px solid #dedede;color:#222}
+.createTeam button:disabled{opacity:.6;cursor:wait}
+.emptyTeams{display:flex;align-items:center;justify-content:center;flex-direction:column;margin-top:32px;border:1px solid #dedede;border-radius:12px;background:white;min-height:460px}
+.emptyTeams>img{width:44px;height:44px;margin-bottom:28px}
+.emptyTeams h2{font-size:28px;line-height:36px;margin:0}
+.emptyTeams p{color:#727272;font-size:16px;margin:12px 0 24px}
+.liveSwitch{height:auto;min-height:64px}
+.layout main{overflow-wrap:anywhere}
+
