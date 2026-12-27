@@ -15,6 +15,7 @@ try{
  await context.route('**/api/v1/**',async route=>{
    const req=route.request(),u=new URL(req.url()),p=u.pathname.split('/').pop()
    const ok=data=>route.fulfill({json:{data}})
+   if(p==='occurrences')return ok({items:[],totalCount:0,page:1,pageSize:3})
    const fail=(code,status=409)=>route.fulfill({status,json:{code}})
    if(p==='csrf')return ok({csrfToken:'fixture'})
    const currentRole=req.frame().page()===ownerTab?'Owner':'Member'

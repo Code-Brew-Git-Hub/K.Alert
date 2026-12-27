@@ -35,6 +35,7 @@ try{
  await page.route('**/api/v1/**',async route=>{
    const url=new URL(route.request().url()), p=url.searchParams
    const ok=data=>route.fulfill({json:{data}})
+   if(url.pathname.endsWith('/occurrences'))return ok({items:[],totalCount:0,page:1,pageSize:3})
    if(url.pathname.endsWith('/csrf'))return ok({csrfToken:'fixture'})
    if(url.pathname.endsWith('/me'))return ok({id:'qa',displayName:'Дмитрий'})
    if(url.pathname.endsWith('/teams/aaaa'))return ok({id:'aaaa',name:'Платформа',currentUserRole:role})

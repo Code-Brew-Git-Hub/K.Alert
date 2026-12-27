@@ -1,0 +1,54 @@
+.historyHeading, .historyFilters, .historyFacts {
+  display:flex;
+  align-items:center;
+  gap:24px;
+  flex-wrap:wrap;
+}
+.historyHeading {justify-content:space-between}
+.historyFilters {margin:24px 0; align-items:flex-start}
+.historyFilters label {display:block; line-height:20px}
+.historyFilters select, .historyFilters input {
+  display:block;
+  margin-top:8px;
+  font:inherit;
+  height:40px;
+  border:1px solid #ccc;
+  border-radius:4px;
+  background:white;
+  padding:0 12px;
+  width:168px;
+  color:#222;
+}
+.historyFilters select {width:260px; text-overflow:ellipsis}
+.historyFilters div select {width:288px}
+.historyFilters > button {margin-top:38px}
+.history button:disabled {color:#727272; cursor:default; text-decoration:none}
+.historyTable th:first-child {width:36%}
+.historyTable th:nth-child(2) {width:23%}
+.historyTable th:nth-child(3) {width:28%}
+.historyTable .snapshot {overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.history .channelInfo {margin:24px 0}
+.history .warning .channelInfo, .history small.RetryScheduled {background:#fff4d8; color:#855600}
+.history .success .channelInfo, .history small.Sent {background:#e9f7ee; color:#007433}
+.history .problem .channelInfo, .history small.Blocked {background:#ffedef; color:#bd0020}
+.history .attention {color:#b0001e}
+.history small.Cancelled {background:#eee; color:#454545}
+.historyFacts {color:#727272; font-size:12px}
+.historyFacts > div {flex:1}
+.historyFacts strong {display:block; color:#222; font-size:18px; line-height:26px; margin-top:8px; font-weight:600}
+.warning + .historyFacts div:last-child strong {color:#936000}
+.chatTable th:first-child {width:25%}
+.chatTable th:nth-child(2) {width:30%}
+.chatTable th:nth-child(3) {width:24%}
+.chatTable details {font-size:12px}
+.history summary {cursor:pointer; color:#0072c6}
+.chatActions {display:grid; justify-items:start; gap:8px; margin:0}
+.snapshotDetails {margin:24px 0}
+.snapshotDetails h2, .recent {margin-top:28px}
+.snapshotDetails p {white-space:pre-wrap}
+.recent h2 {margin:0; font-size:18px}
+.history .channelDialog p {overflow-wrap:anywhere}
+.history .channelDialog .actions .danger {padding:0 20px}
+.channels tr.selectedChannel {background:#edf5ff}
+.history .deliveryWarning .channelInfo {border-left:4px solid #bd0020; font-weight:600; font-size:16px}
+.history .deliveryWarning .channelInfo div {font-size:14px; font-weight:400}

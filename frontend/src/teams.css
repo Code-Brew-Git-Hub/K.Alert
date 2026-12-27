@@ -16,6 +16,6 @@
 .emptyTeams>img{width:44px;height:44px;margin-bottom:28px}
 .emptyTeams h2{font-size:28px;line-height:36px;margin:0}
 .emptyTeams p{color:#727272;font-size:16px;margin:12px 0 24px}
-.liveSwitch{height:auto;min-height:64px}
+.switch.liveSwitch{height:auto;min-height:64px}
 .layout main{overflow-wrap:anywhere}
 

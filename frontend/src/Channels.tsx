@@ -62,6 +62,7 @@ function Settings({channel,path,close,done,fail}:{
 
 export function Channels({id,owner}:{id:string,owner:boolean}){
   const location=useLocation()
+  const selectedChannel = new URLSearchParams(location.search).get('channel')
   const base='/teams/'+id
   const path=base+'/channels'
   const connections=base+'/telegram-chat-connection-requests'
@@ -107,9 +108,11 @@ export function Channels({id,owner}:{id:string,owner:boolean}){
     </div>
     {error && <State title={error} retry={reload}/>}
     {!items && !error && <State title="Загружаем каналы…"/>}
+    {items && selectedChannel && !items.some(channel => channel.id === selectedChannel) &&
+      <p role="status">Канал больше не отображается в списке. Его история сохранена.</p>}
     {items && (items.length===0?<State title="Пока нет подключённых чатов"/>:<>
       <table className="channels"><thead><tr><th>Telegram-чат</th><th>Тип</th><th>Состояние</th>{owner && <th>Действия</th>}</tr></thead>
-        <tbody>{items.map(c=><tr key={c.id}>
+        <tbody>{items.map(c=><tr key={c.id} className={c.id === selectedChannel ? 'selectedChannel' : undefined}>
           <td>{c.name}<div>Групповой чат</div></td><td>{c.type}</td>
           <td><small className={c.isEnabled?'active':'paused'}>{c.isEnabled?'Активен':'Отключён'}</small></td>
           {owner && <td><button disabled={busy} onClick={()=>start(c)}>Настроить</button></td>}

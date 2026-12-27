@@ -1,3 +1,4 @@
+import {RecentHistory} from './History'
 import {useEffect,useState} from 'react'
 import {Link,Navigate,useNavigate,useLocation,useSearchParams} from 'react-router'
 import {ApiError,latest,request,type Page} from './api'
@@ -91,6 +92,7 @@ function Detail({item:r,back,team,id,owner,userId,update}:{id:string,owner:boole
         <p className="remHint">Все активные Telegram-чаты команды</p>
       </section>
     </div>
+    <RecentHistory teamId={id} reminderId={r.id}/>
     <p><Link to={back}>К списку напоминаний</Link></p>
   </>
 }

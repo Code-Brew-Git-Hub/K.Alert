@@ -1,3 +1,4 @@
+import {History} from './History'
 import {Members, LeaveTeam} from './Members'
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react'
 import {Link,NavLink,useLocation,useNavigate,useParams} from 'react-router'
@@ -100,6 +101,8 @@ export function Teams({userId}:{userId:string}){
             userId={userId} leave={() => setLeaving(true)} refreshTeam={refreshTeam}/>
         case 'reminders':
           return <Reminders userId={userId} owner={owner} id={team.id} team={team.name}/>
+        case 'history':
+          return <History key={team.id} teamId={team.id}/>
         case 'channels':
           return <Channels key={team.currentUserRole} id={team.id} owner={owner}/>
         default:
