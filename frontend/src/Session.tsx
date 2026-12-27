@@ -1,3 +1,4 @@
+import {Invitation, validInvitationPath} from './Invitation'
 import {Teams} from './Teams'
 import {useEffect,useState,type FormEvent} from 'react'
 import {Link,Navigate,useLocation,useNavigate} from 'react-router'
@@ -38,6 +39,13 @@ export function Session(){
       setUser(undefined)
       navigate('/login',{replace:true})
     }catch{set('logoutError')}
+  }
+  const invitation = location.pathname.startsWith('/invitations/')
+  if (invitation && (state === 'guest' || user)) {
+    return <>
+      <header><Brand/><span style={{marginLeft: 'auto'}}>{user?.displayName}</span></header>
+      <Invitation key={location.pathname + user?.id} path={location.pathname} signedIn={!!user}/>
+    </>
   }
   if(state==='guest') return <Navigate to="/login" replace state={{from:location.pathname+location.search}}/>
   if(state==='error') return <main><State title="Не удалось подключиться к серверу" retry={()=>{set('loading');retry(attempt+1)}}/></main>
@@ -88,6 +96,10 @@ export function Login({register=false}:{register?:boolean}){
       await request(register?'/auth/register':'/auth/login','POST',register?{displayName,email,password}:{email,password})
       form.reset()
       const from=location.state?.from
+      if (typeof from === 'string' && validInvitationPath(from)) {
+        navigate(from, {replace: true})
+        return
+      }
       navigate(typeof from==='string' && /^\/(?:teams\/[\da-f-]+\/(?:reminders|members|channels|history))?(?:\?|$)/.test(from)?from:'/',{replace:true})
     }catch(error){
       const problem=error instanceof ApiError?error.problem:{}
@@ -126,6 +138,3 @@ export function Login({register=false}:{register?:boolean}){
       </form><span>Сервис управления напоминаниями</span></section>
     </main></div>
 }
-
-
-

@@ -1,0 +1,24 @@
+.row .inviteButton { min-width: 168px; }
+.people th:first-child { width: 36%; }
+.people th:nth-child(2) { width: 19%; }
+.people th:nth-child(3) { width: 23%; }
+.people td { overflow-wrap: anywhere; }
+.people td:last-child { text-align: right; }
+.people td button { display: block; margin: 4px 0 4px auto; }
+.inviteList th:nth-child(-n+3) { width: 27%; }
+.inviteList .expired { background: #fff4d6; color: #855000; }
+.inviteList .revoked { background: #eee; color: #555; }
+.roleSelect {
+  width: 100%; height: 40px; padding: 0 12px; font: inherit;
+  background: white; border: 1px solid #ccc; border-radius: 4px;
+}
+.joinTeam { display: grid; place-items: center; min-height: calc(100vh - 72px); }
+.joinTeam section {
+  width: min(560px, 100%); background: white; padding: 40px;
+  border: 1px solid #dedede; border-radius: 12px; overflow-wrap: anywhere;
+}
+.joinTeam h1 { font-size: 24px; }
+.joinTeam h2 { font-size: 20px; margin-top: 20px; }
+.joinTeam p { color: #616161; line-height: 24px; margin: 16px 0 24px; }
+.joinTeam .primary { width: 100%; margin-bottom: 16px; }
+.channelDialog p, .channelDialog label { overflow-wrap: anywhere; }

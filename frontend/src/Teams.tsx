@@ -1,4 +1,5 @@
-import {useEffect,useRef,useState,type FormEvent} from 'react'
+import {Members, LeaveTeam} from './Members'
+import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react'
 import {Link,NavLink,useLocation,useNavigate,useParams} from 'react-router'
 import {ApiError,latest,request} from './api'
 import {paths,sections} from './demo'
@@ -58,12 +59,22 @@ export function Teams({userId}:{userId:string}){
   const [error,warn]=useState('')
   const [attempt,retry]=useState(0)
   const [open,show]=useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const refreshTeam = useCallback(() => retry(count => count + 1), [])
+  useEffect(() => {
+    if (!id) return
+    window.addEventListener('focus', refreshTeam)
+    return () => window.removeEventListener('focus', refreshTeam)
+  }, [id, refreshTeam])
   const section=paths.indexOf(page??'')
   const from=location.pathname
   useEffect(()=>latest(async signal=>{
     if(id)return [await request<Team>('/teams/'+encodeURIComponent(id),'GET',undefined,signal)]
     return (await request<{items:Team[]}>('/teams','GET',undefined,signal)).items
-  },set,e=>{
+  },data => {
+    warn('')
+    set(data)
+  },e=>{
     if(e instanceof ApiError && e.status===401)navigate('/login',{replace:true,state:{from}})
     else warn(e instanceof ApiError && [400,403,404].includes(e.status)?'Команда недоступна':'Не удалось загрузить команды')
   }),[id,attempt,navigate,from])
@@ -81,12 +92,31 @@ export function Teams({userId}:{userId:string}){
   if(!items)return <main><State title="Загружаем команды…"/></main>
   if(id){
     const team=items[0]
+    const owner = team.currentUserRole === 'Owner'
+    function renderSection() {
+      switch (page) {
+        case 'members':
+          return <Members key={team.currentUserRole} teamId={team.id} owner={owner}
+            userId={userId} leave={() => setLeaving(true)} refreshTeam={refreshTeam}/>
+        case 'reminders':
+          return <Reminders userId={userId} owner={owner} id={team.id} team={team.name}/>
+        case 'channels':
+          return <Channels key={team.currentUserRole} id={team.id} owner={owner}/>
+        default:
+          return <>
+            <div className="row"><div><h1>{sections[section]}</h1></div></div>
+            <State title="Раздел в разработке"/><Link to="/">Мои команды</Link>
+          </>
+      }
+    }
     return <div className="layout"><aside>
       <Link className="switch liveSwitch" to="/"><img alt="" src="/627-2.svg"/><strong>{team.name}</strong><div>{role(team)} команды</div></Link>
       {paths.map((path,i)=><NavLink key={path} to={'/teams/'+team.id+'/'+path}><img alt="" src={'/627-'+(i+3)+'.svg'}/>{sections[i]}</NavLink>)}
-    </aside><main><div>{team.name}</div>{page==="reminders"?<Reminders userId={userId} owner={team.currentUserRole==="Owner"} id={team.id} team={team.name}/>:page==="channels"?<Channels id={team.id} owner={team.currentUserRole==="Owner"}/>:<><div className="row"><div><h1>{sections[section]}</h1></div></div>
-      <State title="Раздел в разработке"/><Link to="/">Мои команды</Link></>}
-    </main></div>
+      <button className="back" onClick={() => setLeaving(true)}>Выйти из команды</button>
+    </aside>
+    <main><div>{team.name}</div>{renderSection()}</main>
+    {leaving && <LeaveTeam teamId={team.id} name={team.name} close={() => setLeaving(false)}/>}
+    </div>
   }
   const button=<button className="primary" onClick={()=>show(true)}><img alt="" src="/588-1.svg"/>Создать команду</button>
   return <main className="home">
@@ -102,6 +132,3 @@ export function Teams({userId}:{userId:string}){
     {open && <CreateTeam close={()=>show(false)} save={save}/>}
   </main>
 }
-
-
-

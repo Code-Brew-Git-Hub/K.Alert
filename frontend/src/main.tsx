@@ -90,15 +90,8 @@ function Failure(){
   return <><Header/><main><State title="Не удалось загрузить команды" retry={()=>navigate('/demo')}/></main></>
 }
 createRoot(document.getElementById('root')!).render(<BrowserRouter>
-  <Routes><Route path="/" element={<Session/>}/><Route path="/login" element={<Login key="login"/>}/><Route path="/register" element={<Login key="register" register/>}/><Route path="/demo" element={<Home/>}/><Route path="/demo/teams/:id/:page" element={<Team/>}/><Route path="/teams/:id/:page" element={<Session/>}/>
+  <Routes>
+    <Route path="/invitations/:token" element={<Session/>}/>
+    <Route path="/" element={<Session/>}/><Route path="/login" element={<Login key="login"/>}/><Route path="/register" element={<Login key="register" register/>}/><Route path="/demo" element={<Home/>}/><Route path="/demo/teams/:id/:page" element={<Team/>}/><Route path="/teams/:id/:page" element={<Session/>}/>
     <Route path="/demo/error" element={<Failure/>}/><Route path="*" element={<Missing/>}/></Routes>
 </BrowserRouter>)
-
-
-
-
-
-
-
-
-
