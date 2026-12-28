@@ -3,6 +3,7 @@ using ReminderService.Application.Errors;
 using ReminderService.Application.Teams;
 using ReminderService.Domain.Enums;
 using ReminderService.Domain.Exceptions;
+using ReminderService.Domain.Scheduling;
 
 namespace ReminderService.Application.Reminders;
 
@@ -33,8 +34,9 @@ public sealed class ChangeReminderSchedule(
             token.ThrowIfCancellationRequested();
             try
             {
-                reminder.ChangeSchedule(command.StartLocalDate, command.LocalTime, command.TimeZoneId,
-                    command.RepeatUnit, command.RepeatInterval, command.EndLocalDate, timeProvider.GetUtcNow());
+                var schedule = new ReminderSchedule(command.StartLocalDate, command.LocalTime, command.TimeZoneId,
+                    command.RepeatUnit, command.RepeatInterval, command.EndLocalDate);
+                reminder.ChangeSchedule(schedule, timeProvider.GetUtcNow());
             }
             catch (DomainValidationException exception)
             {
