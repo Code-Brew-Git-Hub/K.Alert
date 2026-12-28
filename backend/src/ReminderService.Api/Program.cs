@@ -31,7 +31,7 @@ public class Program
 
         FileSecrets.Load(config, "DeliveryWorker:ServiceKey", "DeliveryWorker:PreviousServiceKey",
             "Telegram:BotToken", "Telegram:WebhookSecret");
-        builder.Services.AddInfrastructure(connectionString);
+        builder.Services.AddInfrastructure(connectionString, config.GetValue<int?>("PasswordHashing:IterationCount"));
         builder.Services.AddApplication();
         builder.Services.AddSingleton(provider =>
             CreateInvitationLinkOptions(provider.GetRequiredService<IConfiguration>()));
