@@ -1,5 +1,7 @@
 using FluentAssertions;
 using ReminderService.Domain.Entities;
+using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.UnitTests.DomainTests.EntitiesTests;
 
@@ -43,8 +45,7 @@ public class UserTests
             new User(UserId, displayName!, CreatedAt);
 
         action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName("displayName");
+            .Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidDisplayName);
     }
 
     [TestCase("Oleg", "Oleg")]
@@ -77,8 +78,7 @@ public class UserTests
             user.Rename(newDisplayName!);
 
         action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName("displayName");
+            .Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidDisplayName);
 
         user.DisplayName.Should().Be(DisplayName);
     }
@@ -109,12 +109,14 @@ public class UserTests
     {
         var name = new string('я', 101);
         Action create = () => new User(UserId, name, CreatedAt);
-        create.Should().Throw<ArgumentException>().WithParameterName("displayName");
+        create.Should().Throw<DomainValidationException>().Which.Error.Should()
+            .Be(DomainValidationError.InvalidDisplayName);
 
         var user = new User(UserId, DisplayName, CreatedAt);
         var rename = () => user.Rename(name);
 
-        rename.Should().Throw<ArgumentException>().WithParameterName("displayName");
+        rename.Should().Throw<DomainValidationException>().Which.Error.Should()
+            .Be(DomainValidationError.InvalidDisplayName);
         user.DisplayName.Should().Be(DisplayName);
         user.Id.Should().Be(UserId);
         user.CreatedAt.Should().Be(CreatedAt);
@@ -134,12 +136,14 @@ public class UserTests
     {
         var name = $"Иван{separator}Петров";
         Action create = () => new User(UserId, name, CreatedAt);
-        create.Should().Throw<ArgumentException>().WithParameterName("displayName");
+        create.Should().Throw<DomainValidationException>().Which.Error.Should()
+            .Be(DomainValidationError.InvalidDisplayName);
 
         var user = new User(UserId, DisplayName, CreatedAt);
         var rename = () => user.Rename(name);
 
-        rename.Should().Throw<ArgumentException>().WithParameterName("displayName");
+        rename.Should().Throw<DomainValidationException>().Which.Error.Should()
+            .Be(DomainValidationError.InvalidDisplayName);
         user.DisplayName.Should().Be(DisplayName);
     }
 

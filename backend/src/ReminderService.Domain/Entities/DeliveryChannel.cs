@@ -71,7 +71,7 @@ public class DeliveryChannel
     private void ValidateNotDeleted()
     {
         if (DeletedAt.HasValue)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.DeliveryChannelDeleted,
                 "Нельзя изменить удалённый канал.");
     }
@@ -79,9 +79,9 @@ public class DeliveryChannel
     private static void ValidateName(string name)
     {
         if (string.IsNullOrWhiteSpace(name))
-            throw new ArgumentException(
-                "Название канала не должно быть пустым.",
-                nameof(name));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidName,
+                "Название канала не должно быть пустым.");
     }
 
     private static void ValidateId(Guid id)
@@ -115,9 +115,9 @@ public class DeliveryChannel
         var normalizedName = name.Trim();
 
         if (normalizedName.Length > 100)
-            throw new ArgumentException(
-                "Название канала не должно быть длиннее 100 символов.",
-                nameof(name));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidName,
+                "Название канала не должно быть длиннее 100 символов.");
 
         return normalizedName;
     }

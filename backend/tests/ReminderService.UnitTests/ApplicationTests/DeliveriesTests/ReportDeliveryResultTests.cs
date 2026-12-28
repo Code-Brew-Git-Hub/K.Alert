@@ -228,7 +228,7 @@ public class ReportDeliveryResultTests
 
     private void AssertDomainError(ReportDeliveryResultCommand command, DomainError expected)
     {
-        var error = Assert.ThrowsAsync<DomainException>(() => scenario.ExecuteAsync(command));
+        var error = Assert.ThrowsAsync<DomainRuleException>(() => scenario.ExecuteAsync(command));
         Assert.That(error!.Error, Is.EqualTo(expected));
     }
 

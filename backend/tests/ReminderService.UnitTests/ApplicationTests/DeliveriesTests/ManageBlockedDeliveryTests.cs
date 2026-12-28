@@ -212,7 +212,7 @@ public class ManageBlockedDeliveryTests
 
     private void AssertDomainError(bool shouldResume)
     {
-        var error = Assert.ThrowsAsync<DomainException>(() => Execute(shouldResume));
+        var error = Assert.ThrowsAsync<DomainRuleException>(() => Execute(shouldResume));
         Assert.That(error!.Error, Is.EqualTo(DomainError.InvalidDeliveryState));
     }
 

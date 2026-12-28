@@ -1,6 +1,7 @@
 using FluentAssertions;
 using ReminderService.Domain.Entities;
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.UnitTests.DomainTests.EntitiesTests;
 
@@ -53,8 +54,7 @@ public class TeamMemberTests
                 JoinedAt);
 
         action.Should()
-            .Throw<ArgumentOutOfRangeException>()
-            .WithParameterName("role");
+            .Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidRole);
     }
 
     [TestCase(TeamRole.Member, TeamRole.Owner)]
@@ -91,8 +91,7 @@ public class TeamMemberTests
             member.ChangeRole((TeamRole)roleValue);
 
         action.Should()
-            .Throw<ArgumentOutOfRangeException>()
-            .WithParameterName("role");
+            .Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidRole);
 
         member.Role.Should().Be(initialRole);
     }

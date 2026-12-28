@@ -1,3 +1,6 @@
+using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
+
 namespace ReminderService.Domain.Entities;
 
 public class User
@@ -26,22 +29,22 @@ public class User
     private static void ValidateDisplayName(string displayName)
     {
         if (string.IsNullOrWhiteSpace(displayName))
-            throw new ArgumentException(
-                "Имя пользователя не должно быть пустым.",
-                nameof(displayName));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidDisplayName,
+                "Имя пользователя не должно быть пустым.");
 
         var normalizedName = displayName.Trim();
 
         if (normalizedName.Length > 100)
-            throw new ArgumentException(
-                "Имя пользователя не должно быть длиннее 100 символов.",
-                nameof(displayName));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidDisplayName,
+                "Имя пользователя не должно быть длиннее 100 символов.");
 
         if (normalizedName.Any(character =>
                 char.IsControl(character) || character is '\u2028' or '\u2029'))
-            throw new ArgumentException(
-                "Имя пользователя не должно содержать переносы строк или управляющие символы.",
-                nameof(displayName));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidDisplayName,
+                "Имя пользователя не должно содержать переносы строк или управляющие символы.");
     }
 
     private static void ValidateId(Guid id)

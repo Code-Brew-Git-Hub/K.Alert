@@ -1,6 +1,7 @@
 using ReminderService.Application.Abstractions.Persistence;
 using ReminderService.Application.Errors;
 using ReminderService.Application.Teams;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.Application.Reminders;
 
@@ -35,9 +36,9 @@ public sealed class UpdateReminderContent(
                     command.Text.IsSpecified ? command.Text.Value! : reminder.Text,
                     timeProvider.GetUtcNow());
             }
-            catch (ArgumentException exception) when (exception.ParamName is "title" or "text")
+            catch (DomainValidationException exception)
             {
-                throw new ApplicationValidationException(exception.ParamName, exception.Message);
+                throw ApplicationValidationException.FromDomain(exception);
             }
 
             return ReminderDetails.From(reminder);
