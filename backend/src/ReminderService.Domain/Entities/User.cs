@@ -5,13 +5,15 @@ namespace ReminderService.Domain.Entities;
 
 public class User
 {
+    private const int MaxDisplayNameLength = 100;
+
     public User(Guid id, string displayName, DateTimeOffset createdAt)
     {
-        ValidateId(id);
-        ValidateDisplayName(displayName);
+        DomainValidator.ValidateId(id, "Идентификатор пользователя");
+        var normalizedName = ValidateAndNormalizeDisplayName(displayName);
 
         Id = id;
-        DisplayName = displayName.Trim();
+        DisplayName = normalizedName;
         CreatedAt = createdAt;
     }
 
@@ -21,12 +23,10 @@ public class User
 
     public void Rename(string displayName)
     {
-        ValidateDisplayName(displayName);
-
-        DisplayName = displayName.Trim();
+        DisplayName = ValidateAndNormalizeDisplayName(displayName);
     }
 
-    private static void ValidateDisplayName(string displayName)
+    private static string ValidateAndNormalizeDisplayName(string displayName)
     {
         if (string.IsNullOrWhiteSpace(displayName))
             throw new DomainValidationException(
@@ -35,23 +35,17 @@ public class User
 
         var normalizedName = displayName.Trim();
 
-        if (normalizedName.Length > 100)
+        if (normalizedName.Length > MaxDisplayNameLength)
             throw new DomainValidationException(
                 DomainValidationError.InvalidDisplayName,
-                "Имя пользователя не должно быть длиннее 100 символов.");
+                $"Имя пользователя не должно быть длиннее {MaxDisplayNameLength} символов.");
 
         if (normalizedName.Any(character =>
                 char.IsControl(character) || character is '\u2028' or '\u2029'))
             throw new DomainValidationException(
                 DomainValidationError.InvalidDisplayName,
                 "Имя пользователя не должно содержать переносы строк или управляющие символы.");
-    }
 
-    private static void ValidateId(Guid id)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор пользователя не должен быть пустым.",
-                nameof(id));
+        return normalizedName;
     }
 }

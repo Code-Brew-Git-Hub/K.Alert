@@ -10,8 +10,8 @@ public class ReminderOccurrence
         string textSnapshot,
         DateTimeOffset createdAt)
     {
-        ValidateId(id);
-        ValidateReminderId(reminderId);
+        DomainValidator.ValidateId(id, "Идентификатор срабатывания");
+        DomainValidator.ValidateId(reminderId, "Идентификатор напоминания");
         ValidateSnapshot(titleSnapshot, textSnapshot);
         ValidateCreationTime(createdAt, scheduledAt);
 
@@ -29,22 +29,6 @@ public class ReminderOccurrence
     public string TitleSnapshot { get; private set; }
     public string TextSnapshot { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
-
-    private static void ValidateId(Guid id)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор срабатывания не должен быть пустым.",
-                nameof(id));
-    }
-
-    private static void ValidateReminderId(Guid reminderId)
-    {
-        if (reminderId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор напоминания не должен быть пустым.",
-                nameof(reminderId));
-    }
 
     private static void ValidateSnapshot(string titleSnapshot, string textSnapshot)
     {

@@ -5,6 +5,8 @@ namespace ReminderService.Domain.Entities;
 
 public class DeliveryChannel
 {
+    private const int MaxCustomNameLength = 100;
+
     public DeliveryChannel(
         Guid id,
         Guid teamId,
@@ -13,15 +15,15 @@ public class DeliveryChannel
         string settings,
         DateTimeOffset createdAt)
     {
-        ValidateId(id);
-        ValidateTeamId(teamId);
-        ValidateName(name);
+        DomainValidator.ValidateId(id, "Идентификатор канала");
+        DomainValidator.ValidateId(teamId, "Идентификатор команды");
+        var normalizedName = ValidateAndNormalizeName(name);
         ValidateChannelType(type);
         TelegramDestination.Validate(settings, nameof(settings));
 
         Id = id;
         TeamId = teamId;
-        Name = name.Trim();
+        Name = normalizedName;
         Type = type;
         Settings = settings;
         IsEnabled = true;
@@ -40,7 +42,7 @@ public class DeliveryChannel
     public void Rename(string name)
     {
         ValidateNotDeleted();
-        Name = ValidateAndNormalizeNewName(name);
+        Name = ValidateAndNormalizeCustomName(name);
     }
 
     public void Enable()
@@ -76,28 +78,14 @@ public class DeliveryChannel
                 "Нельзя изменить удалённый канал.");
     }
 
-    private static void ValidateName(string name)
+    private static string ValidateAndNormalizeName(string name)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new DomainValidationException(
                 DomainValidationError.InvalidName,
                 "Название канала не должно быть пустым.");
-    }
 
-    private static void ValidateId(Guid id)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор канала не должен быть пустым.",
-                nameof(id));
-    }
-
-    private static void ValidateTeamId(Guid teamId)
-    {
-        if (teamId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор команды не должен быть пустым.",
-                nameof(teamId));
+        return name.Trim();
     }
 
     private static void ValidateChannelType(ChannelType type)
@@ -109,15 +97,14 @@ public class DeliveryChannel
                 "Указан неизвестный тип канала.");
     }
 
-    private static string ValidateAndNormalizeNewName(string name)
+    private static string ValidateAndNormalizeCustomName(string name)
     {
-        ValidateName(name);
-        var normalizedName = name.Trim();
+        var normalizedName = ValidateAndNormalizeName(name);
 
-        if (normalizedName.Length > 100)
+        if (normalizedName.Length > MaxCustomNameLength)
             throw new DomainValidationException(
                 DomainValidationError.InvalidName,
-                "Название канала не должно быть длиннее 100 символов.");
+                $"Название канала не должно быть длиннее {MaxCustomNameLength} символов.");
 
         return normalizedName;
     }

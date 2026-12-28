@@ -6,17 +6,19 @@ namespace ReminderService.Domain.Entities;
 
 public class UserAccount
 {
+    private const int MaxEmailLength = 254;
+
     public UserAccount(
         Guid userId,
         string email,
         string passwordHash)
     {
-        ValidateUserId(userId);
-        ValidateEmail(email);
+        DomainValidator.ValidateId(userId, "Идентификатор пользователя");
+        var normalizedEmail = ValidateAndNormalizeEmail(email);
         ValidatePasswordHash(passwordHash);
 
         UserId = userId;
-        Email = email.Trim();
+        Email = normalizedEmail;
         PasswordHash = passwordHash;
     }
 
@@ -24,7 +26,7 @@ public class UserAccount
     public string Email { get; private set; }
     public string PasswordHash { get; private set; }
 
-    private static void ValidateEmail(string email)
+    private static string ValidateAndNormalizeEmail(string email)
     {
         if (string.IsNullOrWhiteSpace(email))
             throw new DomainValidationException(
@@ -33,10 +35,10 @@ public class UserAccount
 
         var normalizedEmail = email.Trim();
 
-        if (normalizedEmail.Length > 254)
+        if (normalizedEmail.Length > MaxEmailLength)
             throw new DomainValidationException(
                 DomainValidationError.InvalidEmail,
-                "Email не должен быть длиннее 254 символов.");
+                $"Email не должен быть длиннее {MaxEmailLength} символов.");
 
         if (normalizedEmail.Any(char.IsControl)
             || !MailAddress.TryCreate(normalizedEmail, out var address)
@@ -48,14 +50,8 @@ public class UserAccount
             throw new DomainValidationException(
                 DomainValidationError.InvalidEmail,
                 "Укажите один корректный email без отображаемого имени.");
-    }
 
-    private static void ValidateUserId(Guid userId)
-    {
-        if (userId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор пользователя не должен быть пустым.",
-                nameof(userId));
+        return normalizedEmail;
     }
 
     private static void ValidatePasswordHash(string passwordHash)

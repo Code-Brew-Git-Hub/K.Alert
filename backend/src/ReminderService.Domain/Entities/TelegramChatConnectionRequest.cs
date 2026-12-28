@@ -5,6 +5,8 @@ namespace ReminderService.Domain.Entities;
 
 public class TelegramChatConnectionRequest
 {
+    private static readonly TimeSpan RequestLifetime = TimeSpan.FromMinutes(15);
+
     public TelegramChatConnectionRequest(
         Guid id,
         Guid teamId,
@@ -12,12 +14,12 @@ public class TelegramChatConnectionRequest
         string tokenHash,
         DateTimeOffset createdAt)
     {
-        ValidateId(id, nameof(id));
-        ValidateId(teamId, nameof(teamId));
-        ValidateId(createdByUserId, nameof(createdByUserId));
-        ValidateTokenHash(tokenHash);
+        DomainValidator.ValidateId(id);
+        DomainValidator.ValidateId(teamId);
+        DomainValidator.ValidateId(createdByUserId);
+        DomainValidator.ValidateTokenHash(tokenHash);
 
-        var expiresAt = createdAt.AddMinutes(15);
+        var expiresAt = createdAt.Add(RequestLifetime);
 
         Id = id;
         TeamId = teamId;
@@ -46,8 +48,8 @@ public class TelegramChatConnectionRequest
         string chatTitle,
         DateTimeOffset now)
     {
-        ValidateChat(chatId, chatTitle);
-        ValidateActionTime(now, nameof(now));
+        ValidateChatDetails(chatId, chatTitle);
+        DomainValidator.ValidateActionTime(now, CreatedAt);
 
         // Вебхук может доставляться повторно.
         // Первый выбор сохраняется и больше не заменяется.
@@ -63,49 +65,23 @@ public class TelegramChatConnectionRequest
     // Сохраняет подтверждённый результат тестовой отправки. Срок ссылки проверяется до её начала.
     public void Complete(Guid channelId, DateTimeOffset completedAt)
     {
-        ValidateId(channelId, nameof(channelId));
-        ValidateActionTime(completedAt, nameof(completedAt));
+        DomainValidator.ValidateId(channelId);
+        DomainValidator.ValidateActionTime(completedAt, CreatedAt);
 
         if (CompletedAt.HasValue)
         {
-            ValidateCompletedChannel(channelId);
+            ValidateRepeatedCompletion(channelId);
 
             return;
         }
 
-        ValidateChatSelection();
+        ValidateChatSelected();
 
         CompletedAt = completedAt;
         ChannelId = channelId;
     }
 
-    private void ValidateActionTime(
-        DateTimeOffset value,
-        string parameterName)
-    {
-        if (value < CreatedAt)
-            throw new ArgumentException(
-                "Дата действия не может быть раньше даты создания.",
-                parameterName);
-    }
-
-    private static void ValidateId(Guid value, string parameterName)
-    {
-        if (value == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор не должен быть пустым.",
-                parameterName);
-    }
-
-    private static void ValidateTokenHash(string tokenHash)
-    {
-        if (string.IsNullOrWhiteSpace(tokenHash))
-            throw new ArgumentException(
-                "Хеш токена не должен быть пустым.",
-                nameof(tokenHash));
-    }
-
-    private static void ValidateChat(long chatId, string chatTitle)
+    private static void ValidateChatDetails(long chatId, string chatTitle)
     {
         if (chatId >= 0)
             throw new ArgumentOutOfRangeException(
@@ -119,7 +95,7 @@ public class TelegramChatConnectionRequest
                 nameof(chatTitle));
     }
 
-    private void ValidateCompletedChannel(Guid channelId)
+    private void ValidateRepeatedCompletion(Guid channelId)
     {
         if (ChannelId != channelId)
             throw new DomainRuleException(
@@ -127,7 +103,7 @@ public class TelegramChatConnectionRequest
                 "Запрос уже завершён с другим каналом.");
     }
 
-    private void ValidateChatSelection()
+    private void ValidateChatSelected()
     {
         if (!ChatId.HasValue)
             throw new DomainRuleException(

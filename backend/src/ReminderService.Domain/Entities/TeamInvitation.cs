@@ -5,6 +5,8 @@ namespace ReminderService.Domain.Entities;
 
 public class TeamInvitation
 {
+    private static readonly TimeSpan InvitationLifetime = TimeSpan.FromDays(7);
+
     public TeamInvitation(
         Guid id,
         Guid teamId,
@@ -12,12 +14,12 @@ public class TeamInvitation
         Guid createdByUserId,
         DateTimeOffset createdAt)
     {
-        ValidateId(id);
-        ValidateTeamId(teamId);
-        ValidateTokenHash(tokenHash);
-        ValidateCreatedByUserId(createdByUserId);
+        DomainValidator.ValidateId(id, "Идентификатор приглашения");
+        DomainValidator.ValidateId(teamId, "Идентификатор команды");
+        DomainValidator.ValidateTokenHash(tokenHash);
+        DomainValidator.ValidateId(createdByUserId, "Идентификатор автора");
 
-        var expiresAt = createdAt.AddDays(7);
+        var expiresAt = createdAt.Add(InvitationLifetime);
 
         Id = id;
         TeamId = teamId;
@@ -39,9 +41,9 @@ public class TeamInvitation
 
     public void Accept(Guid userId, DateTimeOffset acceptedAt)
     {
-        ValidateUserId(userId);
-        ValidateActionTime(acceptedAt, nameof(acceptedAt));
-        ValidateAcceptance(acceptedAt);
+        DomainValidator.ValidateId(userId, "Идентификатор пользователя");
+        DomainValidator.ValidateActionTime(acceptedAt, CreatedAt);
+        ValidateCanAccept(acceptedAt);
 
         AcceptedByUserId = userId;
         AcceptedAt = acceptedAt;
@@ -49,8 +51,8 @@ public class TeamInvitation
 
     public void Revoke(DateTimeOffset revokedAt)
     {
-        ValidateActionTime(revokedAt, nameof(revokedAt));
-        ValidateRevocation();
+        DomainValidator.ValidateActionTime(revokedAt, CreatedAt);
+        ValidateCanRevoke();
 
         if (RevokedAt.HasValue || revokedAt >= ExpiresAt)
             return;
@@ -58,55 +60,7 @@ public class TeamInvitation
         RevokedAt = revokedAt;
     }
 
-    private void ValidateActionTime(DateTimeOffset value, string parameterName)
-    {
-        if (value < CreatedAt)
-            throw new ArgumentException(
-                "Дата действия не может быть раньше даты создания.",
-                parameterName);
-    }
-
-    private static void ValidateId(Guid id)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор приглашения не должен быть пустым.",
-                nameof(id));
-    }
-
-    private static void ValidateTeamId(Guid teamId)
-    {
-        if (teamId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор команды не должен быть пустым.",
-                nameof(teamId));
-    }
-
-    private static void ValidateCreatedByUserId(Guid createdByUserId)
-    {
-        if (createdByUserId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор автора не должен быть пустым.",
-                nameof(createdByUserId));
-    }
-
-    private static void ValidateUserId(Guid userId)
-    {
-        if (userId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор пользователя не должен быть пустым.",
-                nameof(userId));
-    }
-
-    private static void ValidateTokenHash(string tokenHash)
-    {
-        if (string.IsNullOrWhiteSpace(tokenHash))
-            throw new ArgumentException(
-                "Хеш токена не должен быть пустым.",
-                nameof(tokenHash));
-    }
-
-    private void ValidateAcceptance(DateTimeOffset acceptedAt)
+    private void ValidateCanAccept(DateTimeOffset acceptedAt)
     {
         if (AcceptedAt.HasValue)
             throw new DomainRuleException(
@@ -124,7 +78,7 @@ public class TeamInvitation
                 "Срок действия приглашения истёк.");
     }
 
-    private void ValidateRevocation()
+    private void ValidateCanRevoke()
     {
         if (AcceptedAt.HasValue)
             throw new DomainRuleException(
