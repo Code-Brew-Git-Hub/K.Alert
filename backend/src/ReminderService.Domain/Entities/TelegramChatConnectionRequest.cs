@@ -15,11 +15,7 @@ public class TelegramChatConnectionRequest
         ValidateId(id, nameof(id));
         ValidateId(teamId, nameof(teamId));
         ValidateId(createdByUserId, nameof(createdByUserId));
-
-        if (string.IsNullOrWhiteSpace(tokenHash))
-            throw new ArgumentException(
-                "Хеш токена не должен быть пустым.",
-                nameof(tokenHash));
+        ValidateTokenHash(tokenHash);
 
         var expiresAt = createdAt.AddMinutes(15);
 
@@ -50,17 +46,7 @@ public class TelegramChatConnectionRequest
         string chatTitle,
         DateTimeOffset now)
     {
-        if (chatId >= 0)
-            throw new ArgumentOutOfRangeException(
-                nameof(chatId),
-                chatId,
-                "Идентификатор Telegram-группы должен быть отрицательным.");
-
-        if (string.IsNullOrWhiteSpace(chatTitle))
-            throw new ArgumentException(
-                "Название Telegram-группы не должно быть пустым.",
-                nameof(chatTitle));
-
+        ValidateChat(chatId, chatTitle);
         ValidateActionTime(now, nameof(now));
 
         // Вебхук может доставляться повторно.
@@ -82,18 +68,12 @@ public class TelegramChatConnectionRequest
 
         if (CompletedAt.HasValue)
         {
-            if (ChannelId != channelId)
-                throw new DomainException(
-                    DomainError.ConnectionRequestAlreadyCompleted,
-                    "Запрос уже завершён с другим каналом.");
+            ValidateCompletedChannel(channelId);
 
             return;
         }
 
-        if (!ChatId.HasValue)
-            throw new DomainException(
-                DomainError.ChatNotSelected,
-                "Перед завершением подключения необходимо выбрать группу.");
+        ValidateChatSelection();
 
         CompletedAt = completedAt;
         ChannelId = channelId;
@@ -115,5 +95,43 @@ public class TelegramChatConnectionRequest
             throw new ArgumentException(
                 "Идентификатор не должен быть пустым.",
                 parameterName);
+    }
+
+    private static void ValidateTokenHash(string tokenHash)
+    {
+        if (string.IsNullOrWhiteSpace(tokenHash))
+            throw new ArgumentException(
+                "Хеш токена не должен быть пустым.",
+                nameof(tokenHash));
+    }
+
+    private static void ValidateChat(long chatId, string chatTitle)
+    {
+        if (chatId >= 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(chatId),
+                chatId,
+                "Идентификатор Telegram-группы должен быть отрицательным.");
+
+        if (string.IsNullOrWhiteSpace(chatTitle))
+            throw new ArgumentException(
+                "Название Telegram-группы не должно быть пустым.",
+                nameof(chatTitle));
+    }
+
+    private void ValidateCompletedChannel(Guid channelId)
+    {
+        if (ChannelId != channelId)
+            throw new DomainException(
+                DomainError.ConnectionRequestAlreadyCompleted,
+                "Запрос уже завершён с другим каналом.");
+    }
+
+    private void ValidateChatSelection()
+    {
+        if (!ChatId.HasValue)
+            throw new DomainException(
+                DomainError.ChatNotSelected,
+                "Перед завершением подключения необходимо выбрать группу.");
     }
 }

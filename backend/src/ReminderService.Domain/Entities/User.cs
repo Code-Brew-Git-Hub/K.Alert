@@ -4,11 +4,7 @@ public class User
 {
     public User(Guid id, string displayName, DateTimeOffset createdAt)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор пользователя не должен быть пустым.",
-                nameof(id));
-
+        ValidateId(id);
         ValidateDisplayName(displayName);
 
         Id = id;
@@ -46,5 +42,13 @@ public class User
             throw new ArgumentException(
                 "Имя пользователя не должно содержать переносы строк или управляющие символы.",
                 nameof(displayName));
+    }
+
+    private static void ValidateId(Guid id)
+    {
+        if (id == Guid.Empty)
+            throw new ArgumentException(
+                "Идентификатор пользователя не должен быть пустым.",
+                nameof(id));
     }
 }

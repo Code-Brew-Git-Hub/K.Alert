@@ -9,17 +9,9 @@ public class UserAccount
         string email,
         string passwordHash)
     {
-        if (userId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор пользователя не должен быть пустым.",
-                nameof(userId));
-
+        ValidateUserId(userId);
         ValidateEmail(email);
-
-        if (string.IsNullOrWhiteSpace(passwordHash))
-            throw new ArgumentException(
-                "Хеш пароля не должен быть пустым.",
-                nameof(passwordHash));
+        ValidatePasswordHash(passwordHash);
 
         UserId = userId;
         Email = email.Trim();
@@ -54,5 +46,21 @@ public class UserAccount
             throw new ArgumentException(
                 "Укажите один корректный email без отображаемого имени.",
                 nameof(email));
+    }
+
+    private static void ValidateUserId(Guid userId)
+    {
+        if (userId == Guid.Empty)
+            throw new ArgumentException(
+                "Идентификатор пользователя не должен быть пустым.",
+                nameof(userId));
+    }
+
+    private static void ValidatePasswordHash(string passwordHash)
+    {
+        if (string.IsNullOrWhiteSpace(passwordHash))
+            throw new ArgumentException(
+                "Хеш пароля не должен быть пустым.",
+                nameof(passwordHash));
     }
 }

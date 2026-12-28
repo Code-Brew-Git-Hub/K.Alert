@@ -13,24 +13,10 @@ public class DeliveryChannel
         string settings,
         DateTimeOffset createdAt)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор канала не должен быть пустым.",
-                nameof(id));
-
-        if (teamId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор команды не должен быть пустым.",
-                nameof(teamId));
-
+        ValidateId(id);
+        ValidateTeamId(teamId);
         ValidateName(name);
-
-        if (!Enum.IsDefined(type))
-            throw new ArgumentOutOfRangeException(
-                nameof(type),
-                type,
-                "Указан неизвестный тип канала.");
-
+        ValidateChannelType(type);
         TelegramDestination.Validate(settings, nameof(settings));
 
         Id = id;
@@ -53,39 +39,27 @@ public class DeliveryChannel
 
     public void Rename(string name)
     {
-        EnsureNotDeleted();
-        ValidateName(name);
-
-        var normalizedName = name.Trim();
-
-        if (normalizedName.Length > 100)
-            throw new ArgumentException(
-                "Название канала не должно быть длиннее 100 символов.",
-                nameof(name));
-
-        Name = normalizedName;
+        ValidateNotDeleted();
+        Name = ValidateAndNormalizeNewName(name);
     }
 
     public void Enable()
     {
-        EnsureNotDeleted();
+        ValidateNotDeleted();
 
         IsEnabled = true;
     }
 
     public void Disable()
     {
-        EnsureNotDeleted();
+        ValidateNotDeleted();
 
         IsEnabled = false;
     }
 
     public void Delete(DateTimeOffset deletedAt)
     {
-        if (deletedAt < CreatedAt)
-            throw new ArgumentException(
-                "Дата удаления не может быть раньше даты создания.",
-                nameof(deletedAt));
+        ValidateDeletionTime(deletedAt);
 
         if (DeletedAt.HasValue)
             return;
@@ -94,7 +68,7 @@ public class DeliveryChannel
         IsEnabled = false;
     }
 
-    private void EnsureNotDeleted()
+    private void ValidateNotDeleted()
     {
         if (DeletedAt.HasValue)
             throw new DomainException(
@@ -108,5 +82,51 @@ public class DeliveryChannel
             throw new ArgumentException(
                 "Название канала не должно быть пустым.",
                 nameof(name));
+    }
+
+    private static void ValidateId(Guid id)
+    {
+        if (id == Guid.Empty)
+            throw new ArgumentException(
+                "Идентификатор канала не должен быть пустым.",
+                nameof(id));
+    }
+
+    private static void ValidateTeamId(Guid teamId)
+    {
+        if (teamId == Guid.Empty)
+            throw new ArgumentException(
+                "Идентификатор команды не должен быть пустым.",
+                nameof(teamId));
+    }
+
+    private static void ValidateChannelType(ChannelType type)
+    {
+        if (!Enum.IsDefined(type))
+            throw new ArgumentOutOfRangeException(
+                nameof(type),
+                type,
+                "Указан неизвестный тип канала.");
+    }
+
+    private static string ValidateAndNormalizeNewName(string name)
+    {
+        ValidateName(name);
+        var normalizedName = name.Trim();
+
+        if (normalizedName.Length > 100)
+            throw new ArgumentException(
+                "Название канала не должно быть длиннее 100 символов.",
+                nameof(name));
+
+        return normalizedName;
+    }
+
+    private void ValidateDeletionTime(DateTimeOffset deletedAt)
+    {
+        if (deletedAt < CreatedAt)
+            throw new ArgumentException(
+                "Дата удаления не может быть раньше даты создания.",
+                nameof(deletedAt));
     }
 }
