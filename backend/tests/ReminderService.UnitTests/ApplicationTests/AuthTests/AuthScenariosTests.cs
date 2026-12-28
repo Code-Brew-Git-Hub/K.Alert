@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using ReminderService.Application.Abstractions.Persistence;
 using ReminderService.Application.Abstractions.Security;
 using ReminderService.Application.Auth;
@@ -117,7 +118,9 @@ public class AuthScenariosTests
 
         public string GenerateToken()
         {
-            return new string((char)('A' + tokenIndex++), 43);
+            var bytes = new byte[SecretTokenFormat.ByteLength];
+            BitConverter.TryWriteBytes(bytes, tokenIndex++);
+            return Base64Url.EncodeToString(bytes);
         }
 
         public string HashToken(string token)
