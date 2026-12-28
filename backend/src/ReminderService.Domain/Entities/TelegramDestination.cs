@@ -20,7 +20,8 @@ internal static class TelegramDestination
             if (root.ValueKind == JsonValueKind.Object
                 && root.TryGetProperty("chatId", out var chatId)
                 && chatId.ValueKind == JsonValueKind.String
-                && long.TryParse(chatId.GetString(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var id)
+                && long.TryParse(chatId.GetString(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture,
+                    out var id)
                 && id < 0)
                 return;
         }

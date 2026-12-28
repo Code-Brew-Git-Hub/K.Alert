@@ -110,7 +110,7 @@ public class TeamTests
         create.Should().Throw<ArgumentException>().WithParameterName("name");
 
         var team = new Team(TeamId, Name, CreatedAt);
-        Action rename = () => team.Rename(name);
+        var rename = () => team.Rename(name);
 
         rename.Should().Throw<ArgumentException>().WithParameterName("name");
         team.Name.Should().Be(Name);

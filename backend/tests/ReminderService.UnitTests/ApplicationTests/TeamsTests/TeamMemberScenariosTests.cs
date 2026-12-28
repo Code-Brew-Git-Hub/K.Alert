@@ -10,14 +10,14 @@ namespace ReminderService.UnitTests.ApplicationTests.TeamsTests;
 public class TeamMemberScenariosTests
 {
     private static readonly DateTimeOffset JoinedAt = new(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
-    private readonly Guid teamId = Guid.NewGuid();
-    private readonly Guid ownerId = Guid.NewGuid();
     private readonly Guid memberId = Guid.NewGuid();
-    private Storage storage = null!;
-    private ListTeamMembers list = null!;
+    private readonly Guid ownerId = Guid.NewGuid();
+    private readonly Guid teamId = Guid.NewGuid();
     private ChangeMemberRole change = null!;
-    private RemoveTeamMember remove = null!;
     private LeaveTeam leave = null!;
+    private ListTeamMembers list = null!;
+    private RemoveTeamMember remove = null!;
+    private Storage storage = null!;
 
     [SetUp]
     public void SetUp()
@@ -37,7 +37,7 @@ public class TeamMemberScenariosTests
     public async Task List_AnyMemberSeesOnlyCurrentTeamInOrder(TeamRole callerRole)
     {
         var actor = callerRole == TeamRole.Owner ? ownerId : memberId;
-        Seed(Guid.NewGuid(), TeamRole.Owner, otherTeam: true);
+        Seed(Guid.NewGuid(), TeamRole.Owner, true);
         var early = Seed(Guid.NewGuid(), TeamRole.Member, joinedAt: JoinedAt.AddDays(-1));
         var result = await list.ExecuteAsync(teamId, actor);
         var expected = storage.Members.Where(x => x.TeamId == teamId)
@@ -52,7 +52,7 @@ public class TeamMemberScenariosTests
     public async Task Change_PromotesMemberAndReturnsCurrentDisplayName()
     {
         storage.Names[memberId] = "Новое имя";
-        var result = await change.ExecuteAsync(new(teamId, memberId, TeamRole.Owner), ownerId);
+        var result = await change.ExecuteAsync(new ChangeMemberRoleCommand(teamId, memberId, TeamRole.Owner), ownerId);
         Assert.That(result.UserId, Is.EqualTo(memberId));
         Assert.That(result.DisplayName, Is.EqualTo("Новое имя"));
         Assert.That(result.Role, Is.EqualTo(TeamRole.Owner));
@@ -63,7 +63,7 @@ public class TeamMemberScenariosTests
     [Test]
     public async Task Change_SameRole_IsSuccessfulWithoutOwnerCountCheck()
     {
-        var result = await change.ExecuteAsync(new(teamId, ownerId, TeamRole.Owner), ownerId);
+        var result = await change.ExecuteAsync(new ChangeMemberRoleCommand(teamId, ownerId, TeamRole.Owner), ownerId);
         Assert.That(result.Role, Is.EqualTo(TeamRole.Owner));
         Assert.That(storage.OwnerCountReads, Is.Zero);
     }
@@ -71,7 +71,8 @@ public class TeamMemberScenariosTests
     [Test]
     public void Change_LastOwnerCannotDemoteSelf()
     {
-        AssertError(() => change.ExecuteAsync(new(teamId, ownerId, TeamRole.Member), ownerId), ApplicationError.LastOwner);
+        AssertError(() => change.ExecuteAsync(new ChangeMemberRoleCommand(teamId, ownerId, TeamRole.Member), ownerId),
+            ApplicationError.LastOwner);
         Assert.That(storage.Members.Single(x => x.UserId == ownerId).Role, Is.EqualTo(TeamRole.Owner));
     }
 
@@ -79,7 +80,7 @@ public class TeamMemberScenariosTests
     public async Task Change_OwnerCanDemoteSelfWhenAnotherOwnerRemains()
     {
         Seed(Guid.NewGuid(), TeamRole.Owner);
-        var result = await change.ExecuteAsync(new(teamId, ownerId, TeamRole.Member), ownerId);
+        var result = await change.ExecuteAsync(new ChangeMemberRoleCommand(teamId, ownerId, TeamRole.Member), ownerId);
         Assert.That(result.Role, Is.EqualTo(TeamRole.Member));
         Assert.That(storage.Members.Count(x => x.Role == TeamRole.Owner), Is.EqualTo(1));
         AssertError(() => remove.ExecuteAsync(teamId, memberId, ownerId), ApplicationError.Forbidden);
@@ -89,7 +90,7 @@ public class TeamMemberScenariosTests
     public async Task Changes_AreRecheckedAgainstPreviouslyCommittedMembership()
     {
         var another = Seed(Guid.NewGuid(), TeamRole.Owner);
-        await change.ExecuteAsync(new(teamId, ownerId, TeamRole.Member), ownerId);
+        await change.ExecuteAsync(new ChangeMemberRoleCommand(teamId, ownerId, TeamRole.Member), ownerId);
         AssertError(() => leave.ExecuteAsync(teamId, another.UserId), ApplicationError.LastOwner);
         Assert.That(storage.Members.Count(x => x.Role == TeamRole.Owner), Is.EqualTo(1));
     }
@@ -140,7 +141,7 @@ public class TeamMemberScenariosTests
     [TestCase("remove")]
     public void MemberCannotManageOtherParticipants(string action)
     {
-        AssertError(() => Invoke(action, actor: memberId), ApplicationError.Forbidden);
+        AssertError(() => Invoke(action, memberId), ApplicationError.Forbidden);
         Assert.That(storage.OwnerCountReads, Is.Zero);
     }
 
@@ -150,7 +151,7 @@ public class TeamMemberScenariosTests
     [TestCase("leave")]
     public void NonMemberCannotAccessTeam(string action)
     {
-        AssertError(() => Invoke(action, actor: Guid.NewGuid()), ApplicationError.TeamNotFound);
+        AssertError(() => Invoke(action, Guid.NewGuid()), ApplicationError.TeamNotFound);
         Assert.That(storage.OwnerCountReads, Is.Zero);
     }
 
@@ -158,7 +159,7 @@ public class TeamMemberScenariosTests
     [TestCase("remove")]
     public void TargetFromAnotherTeamIsNotFound(string action)
     {
-        var target = Seed(Guid.NewGuid(), TeamRole.Member, otherTeam: true);
+        var target = Seed(Guid.NewGuid(), TeamRole.Member, true);
         AssertError(() => Invoke(action, target: target.UserId), ApplicationError.TeamMemberNotFound);
     }
 
@@ -175,7 +176,8 @@ public class TeamMemberScenariosTests
     [Test]
     public void InvalidRoleIsRejectedBeforeTransaction()
     {
-        var error = Assert.Throws<ApplicationValidationException>(() => change.ExecuteAsync(new(teamId, memberId, (TeamRole)999), ownerId));
+        var error = Assert.Throws<ApplicationValidationException>(() =>
+            change.ExecuteAsync(new ChangeMemberRoleCommand(teamId, memberId, (TeamRole)999), ownerId));
         Assert.That(error!.Errors.ContainsKey("role"), Is.True);
         Assert.That(storage.TransactionCount, Is.Zero);
     }
@@ -195,7 +197,7 @@ public class TeamMemberScenariosTests
     {
         storage.CommitFailure = new InvalidOperationException("Commit failed");
         var actor = action == "leave" ? memberId : ownerId;
-        var error = Assert.ThrowsAsync<InvalidOperationException>(() => Invoke(action, actor: actor));
+        var error = Assert.ThrowsAsync<InvalidOperationException>(() => Invoke(action, actor));
         Assert.That(error, Is.SameAs(storage.CommitFailure));
         Assert.That(storage.Members, Has.Count.EqualTo(2));
         Assert.That(storage.Members.Single(x => x.UserId == memberId).Role, Is.EqualTo(TeamRole.Member));
@@ -219,14 +221,18 @@ public class TeamMemberScenariosTests
         Assert.That(error!.Error, Is.EqualTo(expected));
     }
 
-    private Task Invoke(string action, Guid? actor = null, Guid? target = null, CancellationToken token = default) => action switch
+    private Task Invoke(string action, Guid? actor = null, Guid? target = null, CancellationToken token = default)
     {
-        "list" => list.ExecuteAsync(teamId, actor ?? ownerId, token),
-        "change" => change.ExecuteAsync(new(teamId, target ?? memberId, TeamRole.Owner), actor ?? ownerId, token),
-        "remove" => remove.ExecuteAsync(teamId, target ?? memberId, actor ?? ownerId, token),
-        "leave" => leave.ExecuteAsync(teamId, actor ?? ownerId, token),
-        _ => throw new ArgumentOutOfRangeException(nameof(action))
-    };
+        return action switch
+        {
+            "list" => list.ExecuteAsync(teamId, actor ?? ownerId, token),
+            "change" => change.ExecuteAsync(new ChangeMemberRoleCommand(teamId, target ?? memberId, TeamRole.Owner),
+                actor ?? ownerId, token),
+            "remove" => remove.ExecuteAsync(teamId, target ?? memberId, actor ?? ownerId, token),
+            "leave" => leave.ExecuteAsync(teamId, actor ?? ownerId, token),
+            _ => throw new ArgumentOutOfRangeException(nameof(action))
+        };
+    }
 
     private TeamMember Seed(Guid id, TeamRole role, bool otherTeam = false, DateTimeOffset? joinedAt = null)
     {
@@ -238,47 +244,35 @@ public class TeamMemberScenariosTests
 
     private sealed class Storage : ITeamRepository, ITeamMemberRepository, ITeamMemberReader, ITransactionRunner
     {
+        private Guid lockedTeam;
+        private bool teamLocked;
+        private List<TeamMember>? working;
         public List<TeamMember> Members { get; private set; } = [];
         public Dictionary<Guid, string> Names { get; } = [];
         public bool TeamExists { get; set; } = true;
         public int OwnerCountReads { get; private set; }
         public int TransactionCount { get; private set; }
         public Exception? CommitFailure { get; set; }
-        private bool teamLocked;
-        private Guid lockedTeam;
-        private List<TeamMember>? working;
 
-        public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
+        public Task<IReadOnlyList<TeamMemberDetails>> ListAsync(Guid teamId, CancellationToken cancellationToken)
         {
-            Assert.That(working, Is.Null);
-            TransactionCount++;
-            working = Members.Select(x => new TeamMember(x.TeamId, x.UserId, x.Role, x.JoinedAt)).ToList();
-            try
-            {
-                var result = await action(cancellationToken);
-                cancellationToken.ThrowIfCancellationRequested();
-                if (CommitFailure is not null)
-                    throw CommitFailure;
-                Members = working;
-                return result;
-            }
-            finally
-            {
-                working = null;
-                teamLocked = false;
-            }
+            AssertLock(teamId);
+            IReadOnlyList<TeamMemberDetails> result = working!.Where(x => x.TeamId == teamId)
+                .OrderBy(x => x.JoinedAt).ThenBy(x => x.UserId)
+                .Select(x => new TeamMemberDetails(x.UserId, Names[x.UserId], x.Role, x.JoinedAt)).ToArray();
+            return Task.FromResult(result);
         }
 
-        public Task<bool> LockAsync(Guid id, CancellationToken cancellationToken)
+        async Task<TeamMemberDetails?> ITeamMemberReader.GetAsync(Guid teamId, Guid userId,
+            CancellationToken cancellationToken)
         {
-            Assert.That(working, Is.Not.Null);
-            lockedTeam = id;
-            teamLocked = TeamExists;
-            return Task.FromResult(TeamExists);
+            return (await ListAsync(teamId, cancellationToken)).SingleOrDefault(x => x.UserId == userId);
         }
 
         public async Task<bool> IsMemberAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
-            => await GetAsync(teamId, userId, cancellationToken) is not null;
+        {
+            return await GetAsync(teamId, userId, cancellationToken) is not null;
+        }
 
         public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
         {
@@ -300,20 +294,44 @@ public class TeamMemberScenariosTests
             return Task.CompletedTask;
         }
 
-        public Task<IReadOnlyList<TeamMemberDetails>> ListAsync(Guid teamId, CancellationToken cancellationToken)
+        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken)
         {
-            AssertLock(teamId);
-            IReadOnlyList<TeamMemberDetails> result = working!.Where(x => x.TeamId == teamId)
-                .OrderBy(x => x.JoinedAt).ThenBy(x => x.UserId)
-                .Select(x => new TeamMemberDetails(x.UserId, Names[x.UserId], x.Role, x.JoinedAt)).ToArray();
-            return Task.FromResult(result);
+            throw new NotSupportedException();
         }
 
-        async Task<TeamMemberDetails?> ITeamMemberReader.GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
-            => (await ListAsync(teamId, cancellationToken)).SingleOrDefault(x => x.UserId == userId);
+        public Task<bool> LockAsync(Guid id, CancellationToken cancellationToken)
+        {
+            Assert.That(working, Is.Not.Null);
+            lockedTeam = id;
+            teamLocked = TeamExists;
+            return Task.FromResult(TeamExists);
+        }
 
-        public Task AddAsync(Team entity, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task AddAsync(Team entity, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
+        {
+            Assert.That(working, Is.Null);
+            TransactionCount++;
+            working = Members.Select(x => new TeamMember(x.TeamId, x.UserId, x.Role, x.JoinedAt)).ToList();
+            try
+            {
+                var result = await action(cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (CommitFailure is not null)
+                    throw CommitFailure;
+                Members = working;
+                return result;
+            }
+            finally
+            {
+                working = null;
+                teamLocked = false;
+            }
+        }
 
         private void AssertLock(Guid teamId)
         {

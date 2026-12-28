@@ -11,9 +11,8 @@ internal sealed class DeliveryPoller(
     TimeProvider clock,
     ILogger<DeliveryPoller> logger) : BackgroundService
 {
-    private readonly DeliveryWorkerOptions settings = options.Value;
-
     private readonly CancellationTokenSource processing = new();
+    private readonly DeliveryWorkerOptions settings = options.Value;
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
@@ -86,7 +85,8 @@ internal sealed class DeliveryPoller(
             delay = settings.UnauthorizedRetryDelay;
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException or JsonException
-            || (exception is OperationCanceledException && !stoppingToken.IsCancellationRequested))
+                                          || (exception is OperationCanceledException &&
+                                              !stoppingToken.IsCancellationRequested))
         {
             logger.LogWarning("Claim failed ({ErrorType}, HTTP {StatusCode}).",
                 exception.GetType().Name, (exception as HttpRequestException)?.StatusCode);

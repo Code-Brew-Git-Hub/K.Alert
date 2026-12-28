@@ -1,6 +1,7 @@
 using System.Buffers.Text;
-using System.Security.Cryptography.X509Certificates;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.Options;
 
 namespace ReminderService.DeliveryWorker;
@@ -39,7 +40,8 @@ internal static class DependencyInjection
             {
                 var options = provider.GetRequiredService<IOptions<DeliveryWorkerOptions>>().Value;
                 client.BaseAddress = new Uri(options.ApiBaseAddress.Trim().TrimEnd('/') + "/");
-                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", options.ServiceKey);
+                client.DefaultRequestHeaders.Authorization =
+                    new AuthenticationHeaderValue("Bearer", options.ServiceKey);
                 // Claim and result calls have separate per-request deadlines.
                 client.Timeout = Timeout.InfiniteTimeSpan;
             })
@@ -47,15 +49,13 @@ internal static class DependencyInjection
             {
                 var handler = CreateHttpHandler();
                 if (configuration["DeliveryWorker:CaFile"] is { } path)
-                {
                     handler.SslOptions.CertificateChainPolicy = new X509ChainPolicy
                     {
                         TrustMode = X509ChainTrustMode.CustomRootTrust,
                         CustomTrustStore = { X509Certificate2.CreateFromPem(File.ReadAllText(path)) },
                         RevocationMode = X509RevocationMode.NoCheck,
-                        ApplicationPolicy = { new("1.3.6.1.5.5.7.3.1") }
+                        ApplicationPolicy = { new Oid("1.3.6.1.5.5.7.3.1") }
                     };
-                }
                 return handler;
             })
             .RemoveAllLoggers();
@@ -72,18 +72,23 @@ internal static class DependencyInjection
         return services;
     }
 
-    private static bool IsApiBaseAddressValid(string value) =>
-        Uri.TryCreate(value, UriKind.Absolute, out var address)
-        && address.Scheme == Uri.UriSchemeHttps
-        && address.Host.Length != 0
-        && address.UserInfo.Length == 0
-        && address.Query.Length == 0
-        && address.Fragment.Length == 0;
-
-    private static SocketsHttpHandler CreateHttpHandler() => new()
+    private static bool IsApiBaseAddressValid(string value)
     {
-        AllowAutoRedirect = false,
-        UseCookies = false,
-        ActivityHeadersPropagator = null
-    };
+        return Uri.TryCreate(value, UriKind.Absolute, out var address)
+               && address.Scheme == Uri.UriSchemeHttps
+               && address.Host.Length != 0
+               && address.UserInfo.Length == 0
+               && address.Query.Length == 0
+               && address.Fragment.Length == 0;
+    }
+
+    private static SocketsHttpHandler CreateHttpHandler()
+    {
+        return new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            ActivityHeadersPropagator = null
+        };
+    }
 }

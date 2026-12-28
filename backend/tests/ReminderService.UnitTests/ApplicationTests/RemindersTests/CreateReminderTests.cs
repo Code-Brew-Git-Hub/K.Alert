@@ -11,8 +11,8 @@ public class CreateReminderTests
     private static readonly DateTimeOffset Now = new(2026, 12, 2, 10, 0, 0, TimeSpan.Zero);
     private readonly Guid teamId = Guid.NewGuid();
     private readonly Guid userId = Guid.NewGuid();
-    private Storage storage = null!;
     private CreateReminder scenario = null!;
+    private Storage storage = null!;
 
     [SetUp]
     public void SetUp()
@@ -51,8 +51,8 @@ public class CreateReminderTests
     {
         storage.TeamExists = teamExists;
         storage.IsMember = isMember;
-        var error = Assert.ThrowsAsync<ApplicationErrorException>(
-            () => scenario.ExecuteAsync(Command(), userId, CancellationToken.None));
+        var error = Assert.ThrowsAsync<ApplicationErrorException>(() =>
+            scenario.ExecuteAsync(Command(), userId, CancellationToken.None));
         Assert.Multiple(() =>
         {
             Assert.That(error!.Error, Is.EqualTo(ApplicationError.TeamNotFound));
@@ -65,8 +65,8 @@ public class CreateReminderTests
     public void Execute_NoActiveChannels_DoesNotSave()
     {
         storage.HasActiveChannel = false;
-        var error = Assert.ThrowsAsync<ApplicationErrorException>(
-            () => scenario.ExecuteAsync(Command(), userId, CancellationToken.None));
+        var error = Assert.ThrowsAsync<ApplicationErrorException>(() =>
+            scenario.ExecuteAsync(Command(), userId, CancellationToken.None));
         Assert.That(error!.Error, Is.EqualTo(ApplicationError.NoActiveChannels));
         Assert.That(storage.Saved, Is.Null);
     }
@@ -93,8 +93,8 @@ public class CreateReminderTests
             "teamId" => Command() with { TeamId = Guid.Empty },
             _ => throw new ArgumentOutOfRangeException(nameof(field))
         };
-        var error = Assert.ThrowsAsync<ApplicationValidationException>(
-            () => scenario.ExecuteAsync(command, userId, CancellationToken.None));
+        var error = Assert.ThrowsAsync<ApplicationValidationException>(() =>
+            scenario.ExecuteAsync(command, userId, CancellationToken.None));
         Assert.Multiple(() =>
         {
             Assert.That(error!.Error, Is.EqualTo(ApplicationError.ValidationError));
@@ -108,8 +108,8 @@ public class CreateReminderTests
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        Assert.ThrowsAsync<OperationCanceledException>(
-            () => scenario.ExecuteAsync(Command(), userId, cancellation.Token));
+        Assert.ThrowsAsync<OperationCanceledException>(() =>
+            scenario.ExecuteAsync(Command(), userId, cancellation.Token));
         Assert.That(storage.Saved, Is.Null);
     }
 
@@ -117,34 +117,33 @@ public class CreateReminderTests
     public void Execute_StorageFailure_PropagatesOriginalException()
     {
         storage.SaveError = new InvalidOperationException("Storage failed");
-        var error = Assert.ThrowsAsync<InvalidOperationException>(
-            () => scenario.ExecuteAsync(Command(), userId, CancellationToken.None));
+        var error = Assert.ThrowsAsync<InvalidOperationException>(() =>
+            scenario.ExecuteAsync(Command(), userId, CancellationToken.None));
         Assert.That(error, Is.SameAs(storage.SaveError));
         Assert.That(storage.Saved, Is.Null);
     }
 
-    private CreateReminderCommand Command() => new(
-        teamId, " Напоминание ", " Текст\nсообщения ", new DateOnly(2026, 12, 3),
-        new TimeOnly(15, 0), "Asia/Yekaterinburg", RepeatUnit.None, null, null);
+    private CreateReminderCommand Command()
+    {
+        return new CreateReminderCommand(
+            teamId, " Напоминание ", " Текст\nсообщения ", new DateOnly(2026, 12, 3),
+            new TimeOnly(15, 0), "Asia/Yekaterinburg", RepeatUnit.None, null, null);
+    }
 
     private sealed class Clock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => Now;
+        public override DateTimeOffset GetUtcNow()
+        {
+            return Now;
+        }
     }
 
     private sealed class Storage : ITeamRepository, ITeamMemberRepository,
         IDeliveryChannelRepository, IReminderRepository, ITransactionRunner
     {
-        public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-        public Task<int> CountOwnersAsync(Guid teamId, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-        public Task RemoveAsync(TeamMember member, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-
-        public Task AddAsync(Team entity, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken) => throw new NotSupportedException();
+        private Reminder? pending;
+        private bool teamLocked;
+        private bool transactionActive;
 
         public bool TeamExists { get; set; } = true;
         public bool IsMember { get; set; } = true;
@@ -154,9 +153,84 @@ public class CreateReminderTests
         public Guid CheckedUserId { get; private set; }
         public Reminder? Saved { get; private set; }
         public Exception? SaveError { get; set; }
-        private bool transactionActive;
-        private bool teamLocked;
-        private Reminder? pending;
+
+        public Task<bool> HasActiveAsync(Guid id, CancellationToken cancellationToken)
+        {
+            Assert.That(teamLocked, Is.True);
+            Assert.That(id, Is.EqualTo(CheckedTeamId));
+            ChannelChecked = true;
+            return Task.FromResult(HasActiveChannel);
+        }
+
+        Task<DeliveryChannel?> IDeliveryChannelRepository.GetForTeamUpdateAsync(
+            Guid teamId, Guid channelId, CancellationToken cancellationToken, bool includeDeleted)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<DeliveryChannel>> ListActiveAsync(Guid id, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<Reminder?> GetForTeamUpdateAsync(
+            Guid teamId, Guid reminderId, CancellationToken cancellationToken, bool includeDeleted)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<Reminder?> GetNextDueForUpdateAsync(DateTimeOffset dueAt, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task AddAsync(Reminder reminder, CancellationToken cancellationToken)
+        {
+            Assert.That(transactionActive && teamLocked, Is.True);
+            pending = reminder;
+            return Task.CompletedTask;
+        }
+
+        public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<int> CountOwnersAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task RemoveAsync(TeamMember member, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<bool> IsMemberAsync(Guid id, Guid currentUserId, CancellationToken cancellationToken)
+        {
+            Assert.That(teamLocked, Is.True);
+            Assert.That(id, Is.EqualTo(CheckedTeamId));
+            CheckedUserId = currentUserId;
+            return Task.FromResult(IsMember);
+        }
+
+        public Task AddAsync(Team entity, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<bool> LockAsync(Guid id, CancellationToken cancellationToken)
+        {
+            Assert.That(transactionActive, Is.True);
+            CheckedTeamId = id;
+            teamLocked = TeamExists;
+            return Task.FromResult(TeamExists);
+        }
 
         public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
         {
@@ -176,54 +250,6 @@ public class CreateReminderTests
                 teamLocked = false;
                 transactionActive = false;
             }
-        }
-
-        public Task<bool> LockAsync(Guid id, CancellationToken cancellationToken)
-        {
-            Assert.That(transactionActive, Is.True);
-            CheckedTeamId = id;
-            teamLocked = TeamExists;
-            return Task.FromResult(TeamExists);
-        }
-
-        public Task<bool> IsMemberAsync(Guid id, Guid currentUserId, CancellationToken cancellationToken)
-        {
-            Assert.That(teamLocked, Is.True);
-            Assert.That(id, Is.EqualTo(CheckedTeamId));
-            CheckedUserId = currentUserId;
-            return Task.FromResult(IsMember);
-        }
-
-        public Task<bool> HasActiveAsync(Guid id, CancellationToken cancellationToken)
-        {
-            Assert.That(teamLocked, Is.True);
-            Assert.That(id, Is.EqualTo(CheckedTeamId));
-            ChannelChecked = true;
-            return Task.FromResult(HasActiveChannel);
-        }
-
-        public Task<Reminder?> GetForTeamUpdateAsync(
-            Guid teamId, Guid reminderId, CancellationToken cancellationToken, bool includeDeleted) => throw new NotSupportedException();
-
-        public Task<Reminder?> GetNextDueForUpdateAsync(DateTimeOffset dueAt, CancellationToken cancellationToken)
-        {
-            throw new NotSupportedException();
-        }
-
-        Task<DeliveryChannel?> IDeliveryChannelRepository.GetForTeamUpdateAsync(
-            Guid teamId, Guid channelId, CancellationToken cancellationToken, bool includeDeleted) =>
-            throw new NotSupportedException();
-
-        public Task<IReadOnlyList<DeliveryChannel>> ListActiveAsync(Guid id, CancellationToken cancellationToken)
-        {
-            throw new NotSupportedException();
-        }
-
-        public Task AddAsync(Reminder reminder, CancellationToken cancellationToken)
-        {
-            Assert.That(transactionActive && teamLocked, Is.True);
-            pending = reminder;
-            return Task.CompletedTask;
         }
     }
 }

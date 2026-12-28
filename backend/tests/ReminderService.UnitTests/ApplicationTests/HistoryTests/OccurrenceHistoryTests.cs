@@ -14,9 +14,9 @@ public class OccurrenceHistoryTests
     private static readonly DateTimeOffset Now = new(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
     private readonly Guid teamId = Guid.NewGuid();
     private readonly Guid userId = Guid.NewGuid();
-    private Storage storage = null!;
-    private ListOccurrences list = null!;
     private GetOccurrenceDetails details = null!;
+    private ListOccurrences list = null!;
+    private Storage storage = null!;
 
     [SetUp]
     public void SetUp()
@@ -47,12 +47,13 @@ public class OccurrenceHistoryTests
         storage.Entries.AddRange([
             first, last, Entry(scheduledAt: Now.AddDays(-2), reminderId: reminderId),
             Entry(scheduledAt: Now, reminderId: Guid.NewGuid()),
-            Entry(anotherTeam: true, scheduledAt: Now, reminderId: reminderId)
+            Entry(true, Now, reminderId)
         ]);
         var query = new ListOccurrencesQuery(ReminderId: reminderId, ScheduledFrom: Now.AddDays(-1), ScheduledTo: Now);
         var result = await list.ExecuteAsync(teamId, userId, query);
         Assert.That(result.TotalCount, Is.EqualTo(2));
-        Assert.That(result.Items.Select(x => x.Id), Is.EqualTo(new[] { last.Data.Occurrence.Id, first.Data.Occurrence.Id }));
+        Assert.That(result.Items.Select(x => x.Id),
+            Is.EqualTo(new[] { last.Data.Occurrence.Id, first.Data.Occurrence.Id }));
     }
 
     [Test]
@@ -60,7 +61,8 @@ public class OccurrenceHistoryTests
     {
         var entry = Entry(scheduledAt: Now);
         storage.Entries.AddRange([entry, Entry(scheduledAt: Now.AddSeconds(-1))]);
-        var result = await list.ExecuteAsync(teamId, userId, new ListOccurrencesQuery(ScheduledFrom: Now, ScheduledTo: Now));
+        var result = await list.ExecuteAsync(teamId, userId,
+            new ListOccurrencesQuery(ScheduledFrom: Now, ScheduledTo: Now));
         Assert.That(result.Items.Single().Id, Is.EqualTo(entry.Data.Occurrence.Id));
     }
 
@@ -79,8 +81,9 @@ public class OccurrenceHistoryTests
     public async Task List_PaginationAndEqualTimes_UsesIdOrderAndTotalBeforePaging()
     {
         storage.Entries.AddRange(Enumerable.Range(0, 5).Select(_ => Entry()));
-        var expected = storage.Entries.OrderBy(x => x.Data.Occurrence.Id).Skip(2).Take(2).Select(x => x.Data.Occurrence.Id);
-        var result = await list.ExecuteAsync(teamId, userId, new ListOccurrencesQuery(Page: 2, PageSize: 2));
+        var expected = storage.Entries.OrderBy(x => x.Data.Occurrence.Id).Skip(2).Take(2)
+            .Select(x => x.Data.Occurrence.Id);
+        var result = await list.ExecuteAsync(teamId, userId, new ListOccurrencesQuery(2, 2));
         Assert.That(result.TotalCount, Is.EqualTo(5));
         Assert.That(result.Items.Select(x => x.Id), Is.EqualTo(expected));
     }
@@ -89,7 +92,7 @@ public class OccurrenceHistoryTests
     public async Task List_VeryLargePage_ReturnsEmptyAndDoesNotOverflowOffset()
     {
         storage.Entries.Add(Entry());
-        var query = new ListOccurrencesQuery(Page: int.MaxValue, PageSize: 100);
+        var query = new ListOccurrencesQuery(int.MaxValue, 100);
         Assert.That(query.Offset, Is.EqualTo(214748364600L));
         var result = await list.ExecuteAsync(teamId, userId, query);
         Assert.That(result.Page, Is.EqualTo(int.MaxValue));
@@ -100,7 +103,7 @@ public class OccurrenceHistoryTests
     [Test]
     public async Task List_OtherTeamReminderFilter_ReturnsEmpty()
     {
-        var other = Entry(anotherTeam: true);
+        var other = Entry(true);
         storage.Entries.Add(other);
         var result = await list.ExecuteAsync(teamId, userId,
             new ListOccurrencesQuery(ReminderId: other.Data.Occurrence.ReminderId));
@@ -152,8 +155,10 @@ public class OccurrenceHistoryTests
         int sent, int cancelled, bool fullyDelivered, bool skipped)
     {
         var entry = Entry();
-        entry.Data.Deliveries.AddRange(Enumerable.Range(0, sent).Select(_ => Delivery(entry.Data.Occurrence.Id, DeliveryStatus.Sent)));
-        entry.Data.Deliveries.AddRange(Enumerable.Range(0, cancelled).Select(_ => Delivery(entry.Data.Occurrence.Id, DeliveryStatus.Cancelled)));
+        entry.Data.Deliveries.AddRange(Enumerable.Range(0, sent)
+            .Select(_ => Delivery(entry.Data.Occurrence.Id, DeliveryStatus.Sent)));
+        entry.Data.Deliveries.AddRange(Enumerable.Range(0, cancelled)
+            .Select(_ => Delivery(entry.Data.Occurrence.Id, DeliveryStatus.Cancelled)));
         storage.Entries.Add(entry);
         var result = await details.ExecuteAsync(teamId, entry.Data.Occurrence.Id, userId);
         Assert.That(result.IsFullyDelivered, Is.EqualTo(fullyDelivered));
@@ -179,11 +184,11 @@ public class OccurrenceHistoryTests
     [TestCase(false)]
     public void Details_MissingOrOtherTeamOccurrence_IsNotFound(bool otherTeam)
     {
-        var entry = Entry(anotherTeam: otherTeam);
+        var entry = Entry(otherTeam);
         if (otherTeam)
             storage.Entries.Add(entry);
-        var error = Assert.ThrowsAsync<ApplicationErrorException>(
-            () => details.ExecuteAsync(teamId, entry.Data.Occurrence.Id, userId));
+        var error = Assert.ThrowsAsync<ApplicationErrorException>(() =>
+            details.ExecuteAsync(teamId, entry.Data.Occurrence.Id, userId));
         Assert.That(error!.Error, Is.EqualTo(ApplicationError.OccurrenceNotFound));
     }
 
@@ -196,7 +201,7 @@ public class OccurrenceHistoryTests
         storage.TeamExists = exists;
         storage.IsMember = member;
         var error = Assert.ThrowsAsync<ApplicationErrorException>(() => listing
-            ? (Task)list.ExecuteAsync(teamId, userId)
+            ? list.ExecuteAsync(teamId, userId)
             : details.ExecuteAsync(teamId, Guid.NewGuid(), userId));
         Assert.That(error!.Error, Is.EqualTo(ApplicationError.TeamNotFound));
         Assert.That(storage.HistoryRead, Is.False);
@@ -211,7 +216,7 @@ public class OccurrenceHistoryTests
     {
         var query = field switch
         {
-            "page" => new ListOccurrencesQuery(Page: 0),
+            "page" => new ListOccurrencesQuery(0),
             "pageSize" => new ListOccurrencesQuery(PageSize: 101),
             "reminderId" => new ListOccurrencesQuery(ReminderId: Guid.Empty),
             "scheduledFrom" => new ListOccurrencesQuery(ScheduledFrom: Now.ToOffset(TimeSpan.FromHours(5))),
@@ -225,7 +230,8 @@ public class OccurrenceHistoryTests
     [Test]
     public void Details_EmptyId_ReportsField()
     {
-        var error = Assert.Throws<ApplicationValidationException>(() => details.ExecuteAsync(teamId, Guid.Empty, userId));
+        var error =
+            Assert.Throws<ApplicationValidationException>(() => details.ExecuteAsync(teamId, Guid.Empty, userId));
         Assert.That(error!.Errors.ContainsKey("occurrenceId"), Is.True);
     }
 
@@ -245,12 +251,16 @@ public class OccurrenceHistoryTests
         Assert.That(storage.TransactionCount, Is.Zero);
     }
 
-    private StoredOccurrence Entry(bool anotherTeam = false, DateTimeOffset? scheduledAt = null, Guid? reminderId = null)
-        => new(anotherTeam ? Guid.NewGuid() : teamId,
+    private StoredOccurrence Entry(bool anotherTeam = false, DateTimeOffset? scheduledAt = null,
+        Guid? reminderId = null)
+    {
+        return new StoredOccurrence(anotherTeam ? Guid.NewGuid() : teamId,
             new HistoryData(new ReminderOccurrence(Guid.NewGuid(), reminderId ?? Guid.NewGuid(), scheduledAt ?? Now,
                 "Снимок названия", " Текст\nсообщения ", Now.AddMinutes(5)), []));
+    }
 
-    private static DeliveryForManagement Delivery(Guid occurrenceId, DeliveryStatus status, DateTimeOffset? createdAt = null)
+    private static DeliveryForManagement Delivery(Guid occurrenceId, DeliveryStatus status,
+        DateTimeOffset? createdAt = null)
     {
         var creation = createdAt ?? Now;
         var delivery = new Delivery(Guid.NewGuid(), occurrenceId, Guid.NewGuid(), ChannelType.Telegram,
@@ -275,24 +285,18 @@ public class OccurrenceHistoryTests
                     break;
             }
         }
+
         return new DeliveryForManagement(delivery, "Текущее имя канала");
     }
 
     private sealed record HistoryData(ReminderOccurrence Occurrence, List<DeliveryForManagement> Deliveries);
+
     private sealed record StoredOccurrence(Guid TeamId, HistoryData Data);
 
     private sealed class Storage : IOccurrenceHistoryReader, ITeamRepository, ITeamMemberRepository, ITransactionRunner
     {
-        public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-        public Task<int> CountOwnersAsync(Guid teamId, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-        public Task RemoveAsync(TeamMember member, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-
-        public Task AddAsync(Team entity, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken) => throw new NotSupportedException();
+        private Guid lockedTeam;
+        private bool transactionActive;
 
         public List<StoredOccurrence> Entries { get; } = [];
         public bool TeamExists { get; set; } = true;
@@ -300,8 +304,75 @@ public class OccurrenceHistoryTests
         public bool HistoryRead { get; private set; }
         public Guid CheckedUserId { get; private set; }
         public int TransactionCount { get; private set; }
-        private bool transactionActive;
-        private Guid lockedTeam;
+
+        public Task<PagedResult<OccurrenceListItem>> ListAsync(Guid teamId, ListOccurrencesQuery query,
+            CancellationToken cancellationToken)
+        {
+            AssertAccess(teamId);
+            var matching = Entries.Where(x => x.TeamId == teamId
+                                              && (!query.ReminderId.HasValue ||
+                                                  x.Data.Occurrence.ReminderId == query.ReminderId)
+                                              && (!query.ScheduledFrom.HasValue ||
+                                                  x.Data.Occurrence.ScheduledAt >= query.ScheduledFrom)
+                                              && (!query.ScheduledTo.HasValue ||
+                                                  x.Data.Occurrence.ScheduledAt <= query.ScheduledTo))
+                .OrderByDescending(x => x.Data.Occurrence.ScheduledAt).ThenBy(x => x.Data.Occurrence.Id).ToArray();
+            var items = matching.Where((_, index) => index >= query.Offset).Take(query.PageSize)
+                .Select(x => new OccurrenceDetails(x.Data.Occurrence,
+                    x.Data.Deliveries.Select(d => DeliveryDetails.From(d.Delivery, d.ChannelName)).ToArray()))
+                .ToArray<OccurrenceListItem>();
+            return Task.FromResult(
+                new PagedResult<OccurrenceListItem>(items, query.Page, query.PageSize, matching.LongLength));
+        }
+
+        public Task<OccurrenceWithDeliveries?> GetForTeamAsync(Guid teamId, Guid occurrenceId,
+            CancellationToken cancellationToken)
+        {
+            AssertAccess(teamId);
+            var found = Entries.SingleOrDefault(x => x.TeamId == teamId && x.Data.Occurrence.Id == occurrenceId);
+            return Task.FromResult(found is null
+                ? null
+                : new OccurrenceWithDeliveries(found.Data.Occurrence, found.Data.Deliveries));
+        }
+
+        public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<int> CountOwnersAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task RemoveAsync(TeamMember member, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<bool> IsMemberAsync(Guid id, Guid currentUserId, CancellationToken cancellationToken)
+        {
+            Assert.That(id, Is.EqualTo(lockedTeam));
+            CheckedUserId = currentUserId;
+            return Task.FromResult(IsMember);
+        }
+
+        public Task AddAsync(Team entity, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<bool> LockAsync(Guid id, CancellationToken cancellationToken)
+        {
+            Assert.That(transactionActive, Is.True);
+            lockedTeam = id;
+            return Task.FromResult(TeamExists);
+        }
 
         public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
         {
@@ -316,42 +387,6 @@ public class OccurrenceHistoryTests
             {
                 transactionActive = false;
             }
-        }
-
-        public Task<bool> LockAsync(Guid id, CancellationToken cancellationToken)
-        {
-            Assert.That(transactionActive, Is.True);
-            lockedTeam = id;
-            return Task.FromResult(TeamExists);
-        }
-
-        public Task<bool> IsMemberAsync(Guid id, Guid currentUserId, CancellationToken cancellationToken)
-        {
-            Assert.That(id, Is.EqualTo(lockedTeam));
-            CheckedUserId = currentUserId;
-            return Task.FromResult(IsMember);
-        }
-
-        public Task<PagedResult<OccurrenceListItem>> ListAsync(Guid teamId, ListOccurrencesQuery query, CancellationToken cancellationToken)
-        {
-            AssertAccess(teamId);
-            var matching = Entries.Where(x => x.TeamId == teamId
-                    && (!query.ReminderId.HasValue || x.Data.Occurrence.ReminderId == query.ReminderId)
-                    && (!query.ScheduledFrom.HasValue || x.Data.Occurrence.ScheduledAt >= query.ScheduledFrom)
-                    && (!query.ScheduledTo.HasValue || x.Data.Occurrence.ScheduledAt <= query.ScheduledTo))
-                .OrderByDescending(x => x.Data.Occurrence.ScheduledAt).ThenBy(x => x.Data.Occurrence.Id).ToArray();
-            OccurrenceListItem[] items = matching.Where((_, index) => index >= query.Offset).Take(query.PageSize)
-                .Select(x => new OccurrenceDetails(x.Data.Occurrence,
-                    x.Data.Deliveries.Select(d => DeliveryDetails.From(d.Delivery, d.ChannelName)).ToArray()))
-                .ToArray<OccurrenceListItem>();
-            return Task.FromResult(new PagedResult<OccurrenceListItem>(items, query.Page, query.PageSize, matching.LongLength));
-        }
-
-        public Task<OccurrenceWithDeliveries?> GetForTeamAsync(Guid teamId, Guid occurrenceId, CancellationToken cancellationToken)
-        {
-            AssertAccess(teamId);
-            var found = Entries.SingleOrDefault(x => x.TeamId == teamId && x.Data.Occurrence.Id == occurrenceId);
-            return Task.FromResult(found is null ? null : new OccurrenceWithDeliveries(found.Data.Occurrence, found.Data.Deliveries));
         }
 
         private void AssertAccess(Guid teamId)

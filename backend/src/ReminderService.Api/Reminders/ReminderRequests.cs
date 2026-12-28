@@ -32,7 +32,8 @@ public abstract class ReminderScheduleRequest
     internal ReminderScheduleInput ReadSchedule(bool requireEndDate)
     {
         var date = StartLocalDate ?? throw new ApplicationValidationException("startLocalDate", "Укажите дату начала.");
-        if (!TimeOnly.TryParseExact(LocalTime, "HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+        if (!TimeOnly.TryParseExact(LocalTime, "HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None,
+                out var time))
             throw new ApplicationValidationException("localTime", "Укажите время в формате HH:mm:ss.");
         if (string.IsNullOrWhiteSpace(TimeZoneId))
             throw new ApplicationValidationException("timeZoneId", "Укажите часовой пояс IANA.");
@@ -72,8 +73,18 @@ public sealed class ChangeScheduleRequest : ReminderScheduleRequest
 public sealed class UpdateReminderRequest
 {
     public string? Version { get; init; }
-    public string? Title { get => TitleField.Value; init => TitleField = new OptionalField<string>(value); }
-    public string? Text { get => TextField.Value; init => TextField = new OptionalField<string>(value); }
+
+    public string? Title
+    {
+        get => TitleField.Value;
+        init => TitleField = new OptionalField<string>(value);
+    }
+
+    public string? Text
+    {
+        get => TextField.Value;
+        init => TextField = new OptionalField<string>(value);
+    }
 
     internal OptionalField<string> TitleField { get; private set; }
     internal OptionalField<string> TextField { get; private set; }
@@ -82,5 +93,10 @@ public sealed class UpdateReminderRequest
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ReminderVersionRequest(string? Version);
 
-internal sealed record ReminderScheduleInput(DateOnly StartDate, TimeOnly LocalTime, string TimeZoneId,
-    RepeatUnit RepeatUnit, int? RepeatInterval, DateOnly? EndDate);
+internal sealed record ReminderScheduleInput(
+    DateOnly StartDate,
+    TimeOnly LocalTime,
+    string TimeZoneId,
+    RepeatUnit RepeatUnit,
+    int? RepeatInterval,
+    DateOnly? EndDate);

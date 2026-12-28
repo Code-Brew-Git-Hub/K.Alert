@@ -4,7 +4,8 @@ using ReminderService.Domain.Entities;
 
 namespace ReminderService.Infrastructure.Persistence.Configurations;
 
-internal sealed class TelegramChatConnectionRequestConfiguration : IEntityTypeConfiguration<TelegramChatConnectionRequest>
+internal sealed class
+    TelegramChatConnectionRequestConfiguration : IEntityTypeConfiguration<TelegramChatConnectionRequest>
 {
     public void Configure(EntityTypeBuilder<TelegramChatConnectionRequest> builder)
     {

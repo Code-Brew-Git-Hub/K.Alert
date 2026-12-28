@@ -10,6 +10,7 @@ public record OccurrenceListItem(
     DeliverySummary DeliverySummary)
 {
     public bool IsFullyDelivered => DeliverySummary.TotalCount > 0
-        && DeliverySummary.SentCount == DeliverySummary.TotalCount;
+                                    && DeliverySummary.SentCount == DeliverySummary.TotalCount;
+
     public bool IsSkipped => DeliverySummary.TotalCount == 0;
 }

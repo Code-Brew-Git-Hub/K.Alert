@@ -22,8 +22,8 @@ internal sealed class TeamReader(ReminderServiceDbContext dbContext) : ITeamRead
     private IQueryable<TeamDetails> ReadTeams(IQueryable<TeamMember> memberships)
     {
         return from member in memberships
-               join team in dbContext.Teams on member.TeamId equals team.Id
-               orderby team.CreatedAt descending, team.Id
-               select new TeamDetails(team.Id, team.Name, team.CreatedAt, member.Role);
+            join team in dbContext.Teams on member.TeamId equals team.Id
+            orderby team.CreatedAt descending, team.Id
+            select new TeamDetails(team.Id, team.Name, team.CreatedAt, member.Role);
     }
 }

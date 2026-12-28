@@ -8,7 +8,8 @@ public sealed record UserDetails(Guid Id, string DisplayName, string Email);
 public sealed class AuthenticatedUser(UserDetails user, string sessionToken, DateTimeOffset expiresAt)
 {
     public UserDetails User { get; } = user;
-    [JsonIgnore]
-    public string SessionToken { get; } = sessionToken;
+
+    [JsonIgnore] public string SessionToken { get; } = sessionToken;
+
     public DateTimeOffset ExpiresAt { get; } = expiresAt;
 }

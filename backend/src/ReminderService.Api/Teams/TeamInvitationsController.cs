@@ -12,7 +12,9 @@ namespace ReminderService.Api.Teams;
 [Route("api/v1/teams/{teamId}/invitations")]
 [ServiceFilter(typeof(ValidateCsrfFilter))]
 public sealed class TeamInvitationsController(
-    CreateInvitation createInvitation, ListInvitations listInvitations, RevokeInvitation revokeInvitation)
+    CreateInvitation createInvitation,
+    ListInvitations listInvitations,
+    RevokeInvitation revokeInvitation)
     : ControllerBase
 {
     private Guid CurrentUserId => HttpContext.Features.Get<UserDetails>()!.Id;

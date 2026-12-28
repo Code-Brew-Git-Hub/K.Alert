@@ -5,7 +5,9 @@ using ReminderService.Application.Teams;
 namespace ReminderService.Application.Channels;
 
 public sealed class GetChannel(
-    IDeliveryChannelReader channels, TeamAccessService teamAccess, ITransactionRunner transactions)
+    IDeliveryChannelReader channels,
+    TeamAccessService teamAccess,
+    ITransactionRunner transactions)
 {
     public Task<ChannelDetails> ExecuteAsync(
         Guid teamId, Guid channelId, Guid currentUserId, CancellationToken cancellationToken = default)
@@ -16,7 +18,7 @@ public sealed class GetChannel(
         {
             await teamAccess.RequireMemberAsync(teamId, currentUserId, token);
             return await channels.GetForTeamAsync(teamId, channelId, token)
-                ?? throw ChannelValidation.NotFound();
+                   ?? throw ChannelValidation.NotFound();
         }, cancellationToken);
     }
 }
@@ -29,6 +31,8 @@ internal static class ChannelValidation
             throw new ApplicationValidationException("channelId", "Укажите идентификатор канала.");
     }
 
-    internal static ApplicationErrorException NotFound() =>
-        new(ApplicationError.ChannelNotFound, "Канал не найден.");
+    internal static ApplicationErrorException NotFound()
+    {
+        return new ApplicationErrorException(ApplicationError.ChannelNotFound, "Канал не найден.");
+    }
 }

@@ -321,7 +321,7 @@ public class DeliveryChannelTests
             expected.Disable();
         }
 
-        Action action = () => channel.Rename(new string('я', 101));
+        var action = () => channel.Rename(new string('я', 101));
 
         action.Should().Throw<ArgumentException>().WithParameterName("name");
         channel.Should().BeEquivalentTo(expected);

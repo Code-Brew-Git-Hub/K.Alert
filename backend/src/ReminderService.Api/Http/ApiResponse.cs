@@ -9,27 +9,39 @@ internal static class ApiResponse
 {
     private static readonly IReadOnlyDictionary<string, string[]> NoErrors = new Dictionary<string, string[]>();
 
-    public static ObjectResult Success<T>(HttpContext context, T data, int statusCode = StatusCodes.Status200OK) =>
-        new(new ApiEnvelope<T>(data, null, null, NoErrors, context.TraceIdentifier))
+    public static ObjectResult Success<T>(HttpContext context, T data, int statusCode = StatusCodes.Status200OK)
+    {
+        return new ObjectResult(new ApiEnvelope<T>(data, null, null, NoErrors, context.TraceIdentifier))
         {
             StatusCode = statusCode
         };
+    }
 
     public static JsonResult Error(HttpContext context, int statusCode, string code, string message,
-        IReadOnlyDictionary<string, string[]>? errors = null) =>
-        new(new ApiEnvelope<object>(null, code, message, errors ?? NoErrors, context.TraceIdentifier))
+        IReadOnlyDictionary<string, string[]>? errors = null)
+    {
+        return new JsonResult(new ApiEnvelope<object>(null, code, message, errors ?? NoErrors, context.TraceIdentifier))
         {
             StatusCode = statusCode
         };
+    }
 
-    public static ObjectResult Page<T, TResponse>(HttpContext context, PagedResult<T> result, Func<T, TResponse> map) =>
-        Success(context, new { items = result.Items.Select(map).ToArray(), result.Page, result.PageSize, result.TotalCount });
+    public static ObjectResult Page<T, TResponse>(HttpContext context, PagedResult<T> result, Func<T, TResponse> map)
+    {
+        return Success(context,
+            new { items = result.Items.Select(map).ToArray(), result.Page, result.PageSize, result.TotalCount });
+    }
 
-    public static JsonResult Unauthorized(HttpContext context) =>
-        Error(context, StatusCodes.Status401Unauthorized, "unauthorized", "Необходимо войти в сервис");
+    public static JsonResult Unauthorized(HttpContext context)
+    {
+        return Error(context, StatusCodes.Status401Unauthorized, "unauthorized", "Необходимо войти в сервис");
+    }
 
-    public static JsonResult Validation(HttpContext context, IReadOnlyDictionary<string, string[]> errors) =>
-        Error(context, StatusCodes.Status400BadRequest, "validation_error", "Проверьте заполненные поля", errors);
+    public static JsonResult Validation(HttpContext context, IReadOnlyDictionary<string, string[]> errors)
+    {
+        return Error(context, StatusCodes.Status400BadRequest, "validation_error", "Проверьте заполненные поля",
+            errors);
+    }
 
     public static IActionResult InvalidModelState(ActionContext context)
     {

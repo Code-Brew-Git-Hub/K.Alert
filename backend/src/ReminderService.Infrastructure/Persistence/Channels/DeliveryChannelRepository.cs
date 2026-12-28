@@ -12,10 +12,10 @@ internal sealed class DeliveryChannelRepository(ReminderServiceDbContext dbConte
         dbContext.RequireTransaction();
         var rows = await dbContext.DeliveryChannels
             .FromSql($"""
-                SELECT * FROM delivery_channels
-                WHERE team_id = {teamId} AND id = {channelId} AND ({includeDeleted} OR deleted_at IS NULL)
-                FOR UPDATE
-                """)
+                      SELECT * FROM delivery_channels
+                      WHERE team_id = {teamId} AND id = {channelId} AND ({includeDeleted} OR deleted_at IS NULL)
+                      FOR UPDATE
+                      """)
             .ToListAsync(cancellationToken);
         return rows.SingleOrDefault();
     }

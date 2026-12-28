@@ -5,8 +5,11 @@ using ReminderService.Application.Errors;
 namespace ReminderService.Application.Auth;
 
 public sealed class GetCurrentUser(
-    IUserSessionRepository sessions, IUserAuthStore users, ISecretTokenService tokens,
-    ITransactionRunner transactions, TimeProvider timeProvider)
+    IUserSessionRepository sessions,
+    IUserAuthStore users,
+    ISecretTokenService tokens,
+    ITransactionRunner transactions,
+    TimeProvider timeProvider)
 {
     public Task<UserDetails> ExecuteAsync(string? sessionToken, CancellationToken cancellationToken = default)
     {
@@ -24,6 +27,8 @@ public sealed class GetCurrentUser(
         }, cancellationToken);
     }
 
-    private static ApplicationErrorException Unauthorized() =>
-        new(ApplicationError.Unauthorized, "Требуется действующий сеанс.");
+    private static ApplicationErrorException Unauthorized()
+    {
+        return new ApplicationErrorException(ApplicationError.Unauthorized, "Требуется действующий сеанс.");
+    }
 }

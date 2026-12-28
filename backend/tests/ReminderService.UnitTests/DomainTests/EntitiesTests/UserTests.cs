@@ -112,7 +112,7 @@ public class UserTests
         create.Should().Throw<ArgumentException>().WithParameterName("displayName");
 
         var user = new User(UserId, DisplayName, CreatedAt);
-        Action rename = () => user.Rename(name);
+        var rename = () => user.Rename(name);
 
         rename.Should().Throw<ArgumentException>().WithParameterName("displayName");
         user.DisplayName.Should().Be(DisplayName);
@@ -137,7 +137,7 @@ public class UserTests
         create.Should().Throw<ArgumentException>().WithParameterName("displayName");
 
         var user = new User(UserId, DisplayName, CreatedAt);
-        Action rename = () => user.Rename(name);
+        var rename = () => user.Rename(name);
 
         rename.Should().Throw<ArgumentException>().WithParameterName("displayName");
         user.DisplayName.Should().Be(DisplayName);
