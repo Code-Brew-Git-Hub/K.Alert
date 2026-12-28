@@ -2,8 +2,8 @@ namespace ReminderService.Application.Errors;
 
 public class ApplicationErrorException : Exception
 {
-    public ApplicationErrorException(ApplicationError error, string message)
-        : base(message)
+    public ApplicationErrorException(ApplicationError error, string message, Exception? innerException = null)
+        : base(message, innerException)
     {
         Error = error;
     }
