@@ -10,30 +10,10 @@ public class ReminderOccurrence
         string textSnapshot,
         DateTimeOffset createdAt)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор срабатывания не должен быть пустым.",
-                nameof(id));
-
-        if (reminderId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор напоминания не должен быть пустым.",
-                nameof(reminderId));
-
-        if (string.IsNullOrWhiteSpace(titleSnapshot))
-            throw new ArgumentException(
-                "Название срабатывания не должно быть пустым.",
-                nameof(titleSnapshot));
-
-        if (string.IsNullOrWhiteSpace(textSnapshot))
-            throw new ArgumentException(
-                "Текст срабатывания не должен быть пустым.",
-                nameof(textSnapshot));
-
-        if (createdAt < scheduledAt)
-            throw new ArgumentException(
-                "Срабатывание нельзя создать раньше запланированного времени.",
-                nameof(createdAt));
+        ValidateId(id);
+        ValidateReminderId(reminderId);
+        ValidateSnapshot(titleSnapshot, textSnapshot);
+        ValidateCreationTime(createdAt, scheduledAt);
 
         Id = id;
         ReminderId = reminderId;
@@ -49,4 +29,41 @@ public class ReminderOccurrence
     public string TitleSnapshot { get; private set; }
     public string TextSnapshot { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+
+    private static void ValidateId(Guid id)
+    {
+        if (id == Guid.Empty)
+            throw new ArgumentException(
+                "Идентификатор срабатывания не должен быть пустым.",
+                nameof(id));
+    }
+
+    private static void ValidateReminderId(Guid reminderId)
+    {
+        if (reminderId == Guid.Empty)
+            throw new ArgumentException(
+                "Идентификатор напоминания не должен быть пустым.",
+                nameof(reminderId));
+    }
+
+    private static void ValidateSnapshot(string titleSnapshot, string textSnapshot)
+    {
+        if (string.IsNullOrWhiteSpace(titleSnapshot))
+            throw new ArgumentException(
+                "Название срабатывания не должно быть пустым.",
+                nameof(titleSnapshot));
+
+        if (string.IsNullOrWhiteSpace(textSnapshot))
+            throw new ArgumentException(
+                "Текст срабатывания не должен быть пустым.",
+                nameof(textSnapshot));
+    }
+
+    private static void ValidateCreationTime(DateTimeOffset createdAt, DateTimeOffset scheduledAt)
+    {
+        if (createdAt < scheduledAt)
+            throw new ArgumentException(
+                "Срабатывание нельзя создать раньше запланированного времени.",
+                nameof(createdAt));
+    }
 }

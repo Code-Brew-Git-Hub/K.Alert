@@ -4,11 +4,7 @@ public class Team
 {
     public Team(Guid id, string name, DateTimeOffset createdAt)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор команды не должен быть пустым.",
-                nameof(id));
-
+        ValidateId(id);
         ValidateName(name);
 
         Id = id;
@@ -38,5 +34,13 @@ public class Team
             throw new ArgumentException(
                 "Название команды не должно быть длиннее 100 символов.",
                 nameof(name));
+    }
+
+    private static void ValidateId(Guid id)
+    {
+        if (id == Guid.Empty)
+            throw new ArgumentException(
+                "Идентификатор команды не должен быть пустым.",
+                nameof(id));
     }
 }
