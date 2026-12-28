@@ -25,12 +25,7 @@ public static class ScheduleCalculator
     {
         ArgumentNullException.ThrowIfNull(schedule);
 
-        var zone = ReminderSchedule.Validate(
-            schedule.StartLocalDate,
-            schedule.TimeZoneId,
-            schedule.RepeatUnit,
-            schedule.RepeatInterval,
-            schedule.EndLocalDate);
+        var zone = schedule.ValidateAndGetTimeZone();
 
         var start = schedule.StartLocalDate;
         var end = schedule.EndLocalDate ?? DateOnly.MaxValue;
