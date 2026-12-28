@@ -34,10 +34,6 @@ public sealed class ApplicationValidationException : ApplicationErrorException
             _ => throw new ArgumentOutOfRangeException(nameof(exception), exception.Error, null)
         };
 
-        var message = exception.Error == DomainValidationError.InvalidDisplayName
-            ? "Укажите имя от 1 до 100 символов без переносов строк и управляющих символов."
-            : exception.Message;
-
-        return new ApplicationValidationException(field, message);
+        return new ApplicationValidationException(field, exception.Message);
     }
 }

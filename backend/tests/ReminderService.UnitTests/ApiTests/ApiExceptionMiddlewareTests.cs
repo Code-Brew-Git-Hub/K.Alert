@@ -27,7 +27,7 @@ public class ApiExceptionMiddlewareTests
         var direct = await Invoke(exception, 400, "validation_error");
         var translated = await Invoke(ApplicationValidationException.FromDomain(exception), 400, "validation_error");
         var errors = direct.GetProperty("errors");
-        Assert.That(errors.GetProperty(field)[0].GetString(), Is.Not.Empty);
+        Assert.That(errors.GetProperty(field)[0].GetString(), Is.EqualTo(exception.Message));
         Assert.That(JsonElement.DeepEquals(errors, translated.GetProperty("errors")), Is.True);
     }
 
