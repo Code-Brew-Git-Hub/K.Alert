@@ -6,7 +6,10 @@ internal static class SessionCookie
 {
     private const string Name = "__Host-kalert-session";
 
-    public static string? Read(HttpContext context) => context.Request.Cookies[Name];
+    public static string? Read(HttpContext context)
+    {
+        return context.Request.Cookies[Name];
+    }
 
     public static void Write(HttpContext context, AuthenticatedUser session)
     {
@@ -15,14 +18,20 @@ internal static class SessionCookie
         context.Response.Cookies.Append(Name, session.SessionToken, options);
     }
 
-    public static void Delete(HttpContext context) => context.Response.Cookies.Delete(Name, CreateOptions());
-
-    private static CookieOptions CreateOptions() => new()
+    public static void Delete(HttpContext context)
     {
-        Path = "/",
-        Secure = true,
-        HttpOnly = true,
-        SameSite = SameSiteMode.Lax,
-        IsEssential = true
-    };
+        context.Response.Cookies.Delete(Name, CreateOptions());
+    }
+
+    private static CookieOptions CreateOptions()
+    {
+        return new CookieOptions
+        {
+            Path = "/",
+            Secure = true,
+            HttpOnly = true,
+            SameSite = SameSiteMode.Lax,
+            IsEssential = true
+        };
+    }
 }

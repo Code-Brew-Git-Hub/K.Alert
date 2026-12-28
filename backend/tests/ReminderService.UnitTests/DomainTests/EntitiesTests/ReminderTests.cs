@@ -2,6 +2,7 @@ using FluentAssertions;
 using ReminderService.Domain.Entities;
 using ReminderService.Domain.Enums;
 using ReminderService.Domain.Exceptions;
+using ReminderService.Domain.Scheduling;
 
 namespace ReminderService.UnitTests.DomainTests.EntitiesTests;
 
@@ -22,6 +23,26 @@ public class ReminderTests
     private static readonly TimeOnly LocalTime = new(16, 0);
 
     private const string TimeZoneId = "Asia/Yekaterinburg";
+
+    [Test]
+    public void Constructor_NullSchedule_Throws()
+    {
+        Action create = () => new Reminder(ReminderId, TeamId, "Название", "Текст", null!, AuthorId, CreatedAt);
+
+        create.Should().Throw<ArgumentNullException>().WithParameterName("schedule");
+    }
+
+    [Test]
+    public void ChangeSchedule_NullSchedule_ThrowsAndPreservesState()
+    {
+        var reminder = Create();
+        var before = Snapshot(reminder);
+
+        var change = () => reminder.ChangeSchedule(null!, CreatedAt);
+
+        change.Should().Throw<ArgumentNullException>().WithParameterName("schedule");
+        Snapshot(reminder).Should().BeEquivalentTo(before);
+    }
 
     [Test]
     public void Constructor_ValidArguments_CreatesActiveReminder()
@@ -83,8 +104,9 @@ public class ReminderTests
             text: parameterName == "text" ? value! : "Текст");
 
         action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName(parameterName);
+            .Throw<DomainValidationException>().Which.Error.Should().Be(parameterName == "title"
+                ? DomainValidationError.InvalidTitle
+                : DomainValidationError.InvalidText);
     }
 
     [Test]
@@ -108,8 +130,7 @@ public class ReminderTests
         Action action = () => Create(timeZoneId: timeZoneId!);
 
         action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName("timeZoneId");
+            .Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidTimeZoneId);
     }
 
     [Test]
@@ -118,8 +139,7 @@ public class ReminderTests
         Action action = () => Create(repeatUnit: (RepeatUnit)999);
 
         action.Should()
-            .Throw<ArgumentOutOfRangeException>()
-            .WithParameterName("repeatUnit");
+            .Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidRepeatUnit);
     }
 
     [TestCase(-1)]
@@ -132,8 +152,7 @@ public class ReminderTests
             repeatInterval: interval);
 
         action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName("repeatInterval");
+            .Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidRepeatInterval);
     }
 
     [Test]
@@ -151,9 +170,9 @@ public class ReminderTests
                     repeatInterval: interval);
 
                 action.Should()
-                    .Throw<ArgumentException>(
-                        $"единица повторения: {unit}, интервал: {interval}")
-                    .WithParameterName("repeatInterval");
+                    .Throw<DomainValidationException>(
+                        $"единица повторения: {unit}, интервал: {interval}").Which.Error.Should()
+                    .Be(DomainValidationError.InvalidRepeatInterval);
             }
         }
     }
@@ -180,8 +199,7 @@ public class ReminderTests
             endLocalDate: StartDate.AddDays(-1));
 
         action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName("endLocalDate");
+            .Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidEndLocalDate);
     }
 
     [Test]
@@ -227,8 +245,9 @@ public class ReminderTests
             CreatedAt.AddMinutes(1));
 
         action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName(parameterName);
+            .Throw<DomainValidationException>().Which.Error.Should().Be(parameterName == "title"
+                ? DomainValidationError.InvalidTitle
+                : DomainValidationError.InvalidText);
 
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
@@ -244,13 +263,7 @@ public class ReminderTests
             TimeSpan.Zero);
         var updatedAt = CreatedAt.AddMinutes(1);
 
-        reminder.ChangeSchedule(
-            newStartDate,
-            newTime,
-            "UTC",
-            RepeatUnit.None,
-            null,
-            newStartDate,
+        reminder.ChangeSchedule(new ReminderSchedule(newStartDate, newTime, "UTC", RepeatUnit.None, null, newStartDate),
             updatedAt);
 
         reminder.StartLocalDate.Should().Be(newStartDate);
@@ -287,16 +300,13 @@ public class ReminderTests
         var reminder = Create();
         var before = Snapshot(reminder);
 
-        var action = () => reminder.ChangeSchedule(
-            StartDate.AddDays(-1),
-            LocalTime,
-            TimeZoneId,
-            RepeatUnit.None,
-            null,
-            null,
-            FirstOccurrenceAt.AddTicks(1));
+        var action = () =>
+            reminder.ChangeSchedule(
+                new ReminderSchedule(StartDate.AddDays(-1), LocalTime, TimeZoneId, RepeatUnit.None, null, null),
+                FirstOccurrenceAt.AddTicks(1));
 
-        action.Should().Throw<ArgumentException>();
+        action.Should().Throw<DomainValidationException>().Which.Error.Should()
+            .Be(DomainValidationError.InvalidStartLocalDate);
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
 
@@ -306,18 +316,12 @@ public class ReminderTests
         var reminder = Create();
         var before = Snapshot(reminder);
 
-        var action = () => reminder.ChangeSchedule(
-            StartDate,
-            LocalTime,
-            TimeZoneId,
-            RepeatUnit.None,
-            1,
-            null,
-            CreatedAt.AddMinutes(1));
+        var action = () =>
+            reminder.ChangeSchedule(new ReminderSchedule(StartDate, LocalTime, TimeZoneId, RepeatUnit.None, 1, null),
+                CreatedAt.AddMinutes(1));
 
         action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName("repeatInterval");
+            .Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidRepeatInterval);
 
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
@@ -374,7 +378,7 @@ public class ReminderTests
 
         var action = () => reminder.Resume(updatedAt);
 
-        action.Should().Throw<DomainException>()
+        action.Should().Throw<DomainRuleException>()
             .Which.Error.Should().Be(DomainError.NoFutureOccurrences);
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
@@ -417,7 +421,7 @@ public class ReminderTests
 
         var action = () => reminder.AdvanceSchedule(FirstOccurrenceAt.AddTicks(-1));
 
-        action.Should().Throw<DomainException>()
+        action.Should().Throw<DomainRuleException>()
             .Which.Error.Should().Be(DomainError.InvalidReminderState);
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
@@ -430,11 +434,12 @@ public class ReminderTests
         reminder.Pause(CreatedAt);
         var before = Snapshot(reminder);
 
-        var action = () => reminder.ChangeSchedule(
-            StartDate, LocalTime, timeZoneId, RepeatUnit.None,
-            null, null, CreatedAt);
+        var action = () =>
+            reminder.ChangeSchedule(new ReminderSchedule(StartDate, LocalTime, timeZoneId, RepeatUnit.None, null, null),
+                CreatedAt);
 
-        action.Should().Throw<ArgumentException>().WithParameterName("timeZoneId");
+        action.Should().Throw<DomainValidationException>().Which.Error.Should()
+            .Be(DomainValidationError.InvalidTimeZoneId);
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
 
@@ -442,19 +447,9 @@ public class ReminderTests
     public void AdvanceSchedule_OneTimeAtFallBack_CompletesAfterFirstOccurrence()
     {
         var first = new DateTimeOffset(2026, 11, 1, 5, 30, 0, TimeSpan.Zero);
-        var reminder = new Reminder(
-            ReminderId,
-            TeamId,
-            "Название",
-            "Текст",
-            new DateOnly(2026, 11, 1),
-            new TimeOnly(1, 30),
-            "America/New_York",
-            RepeatUnit.None,
-            null,
-            null,
-            AuthorId,
-            first.AddDays(-1));
+        var reminder = new Reminder(ReminderId, TeamId, "Название", "Текст",
+            new ReminderSchedule(new DateOnly(2026, 11, 1), new TimeOnly(1, 30), "America/New_York", RepeatUnit.None,
+                null, null), AuthorId, first.AddDays(-1));
 
         reminder.AdvanceSchedule(first);
 
@@ -515,7 +510,7 @@ public class ReminderTests
         var expectedError = status == ReminderStatus.Deleted
             ? DomainError.ReminderDeleted
             : DomainError.InvalidReminderState;
-        action.Should().Throw<DomainException>()
+        action.Should().Throw<DomainRuleException>()
             .Which.Error.Should().Be(expectedError);
 
         Snapshot(reminder).Should().BeEquivalentTo(before);
@@ -577,9 +572,9 @@ public class ReminderTests
                 repeatInterval: repeatUnit == RepeatUnit.None ? null : 1,
                 createdAt: createdAt);
 
-            action.Should().Throw<ArgumentException>(
-                    $"первый срок не в будущем при времени создания {createdAt:O}")
-                .WithParameterName("startLocalDate");
+            action.Should().Throw<DomainValidationException>(
+                    $"первый срок не в будущем при времени создания {createdAt:O}").Which.Error.Should()
+                .Be(DomainValidationError.InvalidStartLocalDate);
         }
     }
 
@@ -627,7 +622,9 @@ public class ReminderTests
             ? () => reminder.UpdateContent(title, text, CreatedAt.AddMinutes(1))
             : () => { Create(title: title, text: text); };
 
-        action.Should().Throw<ArgumentException>().WithParameterName(parameterName);
+        action.Should().Throw<DomainValidationException>().Which.Error.Should().Be(parameterName == "title"
+            ? DomainValidationError.InvalidTitle
+            : DomainValidationError.InvalidText);
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
 
@@ -641,13 +638,13 @@ public class ReminderTests
     {
         var title = $"Первая{lineBreak}Вторая";
         Action create = () => Create(title: title);
-        create.Should().Throw<ArgumentException>().WithParameterName("title");
+        create.Should().Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidTitle);
 
         var reminder = Create();
         var before = Snapshot(reminder);
-        Action update = () => reminder.UpdateContent(title, "Текст", CreatedAt.AddMinutes(1));
+        var update = () => reminder.UpdateContent(title, "Текст", CreatedAt.AddMinutes(1));
 
-        update.Should().Throw<ArgumentException>().WithParameterName("title");
+        update.Should().Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidTitle);
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
 
@@ -692,9 +689,8 @@ public class ReminderTests
         var before = Snapshot(reminder);
 
         reminder.ChangeSchedule(
-            reminder.StartLocalDate, reminder.LocalTime, reminder.TimeZoneId,
-            reminder.RepeatUnit, reminder.RepeatInterval, reminder.EndLocalDate,
-            FirstOccurrenceAt.AddDays(2));
+            new ReminderSchedule(reminder.StartLocalDate, reminder.LocalTime, reminder.TimeZoneId, reminder.RepeatUnit,
+                reminder.RepeatInterval, reminder.EndLocalDate), FirstOccurrenceAt.AddDays(2));
 
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
@@ -733,11 +729,12 @@ public class ReminderTests
 
         // Меняем периодичность: первый срок уже наступил,
         // хотя у нового расписания есть будущие повторы.
-        Action action = () => reminder.ChangeSchedule(
-            StartDate, LocalTime, TimeZoneId, RepeatUnit.Day, 1, null,
-            atBoundary ? FirstOccurrenceAt : FirstOccurrenceAt.AddDays(1));
+        var action = () =>
+            reminder.ChangeSchedule(new ReminderSchedule(StartDate, LocalTime, TimeZoneId, RepeatUnit.Day, 1, null),
+                atBoundary ? FirstOccurrenceAt : FirstOccurrenceAt.AddDays(1));
 
-        action.Should().Throw<ArgumentException>().WithParameterName("startLocalDate");
+        action.Should().Throw<DomainValidationException>().Which.Error.Should()
+            .Be(DomainValidationError.InvalidStartLocalDate);
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
 
@@ -759,9 +756,9 @@ public class ReminderTests
         reminder.Pause(CreatedAt);
         var before = Snapshot(reminder);
 
-        Action action = () => reminder.Resume(FirstOccurrenceAt);
+        var action = () => reminder.Resume(FirstOccurrenceAt);
 
-        action.Should().Throw<DomainException>()
+        action.Should().Throw<DomainRuleException>()
             .Which.Error.Should().Be(DomainError.NoFutureOccurrences);
         Snapshot(reminder).Should().BeEquivalentTo(before);
     }
@@ -812,19 +809,9 @@ public class ReminderTests
         Guid? createdByUserId = null,
         DateTimeOffset? createdAt = null)
     {
-        return new Reminder(
-            id ?? ReminderId,
-            teamId ?? TeamId,
-            title,
-            text,
-            StartDate,
-            LocalTime,
-            timeZoneId,
-            repeatUnit,
-            repeatInterval,
-            endLocalDate,
-            createdByUserId ?? AuthorId,
-            createdAt ?? CreatedAt);
+        return new Reminder(id ?? ReminderId, teamId ?? TeamId, title, text,
+            new ReminderSchedule(StartDate, LocalTime, timeZoneId, repeatUnit, repeatInterval, endLocalDate),
+            createdByUserId ?? AuthorId, createdAt ?? CreatedAt);
     }
 
     private static Reminder CreateRepeating(DateOnly? endLocalDate = null)
@@ -888,12 +875,7 @@ public class ReminderTests
         DateTimeOffset updatedAt)
     {
         reminder.ChangeSchedule(
-            StartDate.AddDays(1),
-            new TimeOnly(18, 0),
-            "UTC",
-            RepeatUnit.None,
-            null,
-            null,
+            new ReminderSchedule(StartDate.AddDays(1), new TimeOnly(18, 0), "UTC", RepeatUnit.None, null, null),
             updatedAt);
     }
 

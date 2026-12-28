@@ -10,10 +10,10 @@ public class TeamScenariosTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
     private readonly Guid userId = Guid.NewGuid();
-    private Storage storage = null!;
     private CreateTeam create = null!;
-    private GetMyTeams list = null!;
     private GetTeam get = null!;
+    private GetMyTeams list = null!;
+    private Storage storage = null!;
 
     [SetUp]
     public void SetUp()
@@ -60,7 +60,8 @@ public class TeamScenariosTests
     [TestCase("   ")]
     public void Create_InvalidName_ReportsFieldWithoutSaving(string? name)
     {
-        var error = Assert.ThrowsAsync<ApplicationValidationException>(() => create.ExecuteAsync(new CreateTeamCommand(name!), userId));
+        var error = Assert.ThrowsAsync<ApplicationValidationException>(() =>
+            create.ExecuteAsync(new CreateTeamCommand(name!), userId));
         Assert.That(error!.Errors.ContainsKey("name"), Is.True);
         Assert.That(storage.Teams, Is.Empty);
         Assert.That(storage.Members, Is.Empty);
@@ -69,7 +70,8 @@ public class TeamScenariosTests
     [Test]
     public void Create_LongName_IsRejected()
     {
-        var error = Assert.ThrowsAsync<ApplicationValidationException>(() => create.ExecuteAsync(new CreateTeamCommand(new string('a', 101)), userId));
+        var error = Assert.ThrowsAsync<ApplicationValidationException>(() =>
+            create.ExecuteAsync(new CreateTeamCommand(new string('a', 101)), userId));
         Assert.That(error!.Errors.ContainsKey("name"), Is.True);
         Assert.That(storage.Teams, Is.Empty);
     }
@@ -87,7 +89,8 @@ public class TeamScenariosTests
     {
         storage.FailMemberAdd = memberFailure;
         storage.FailCommit = !memberFailure;
-        var error = Assert.ThrowsAsync<InvalidOperationException>(() => create.ExecuteAsync(new CreateTeamCommand("Команда"), userId));
+        var error = Assert.ThrowsAsync<InvalidOperationException>(() =>
+            create.ExecuteAsync(new CreateTeamCommand("Команда"), userId));
         Assert.That(error, Is.SameAs(storage.Failure));
         Assert.That(storage.Teams, Is.Empty);
         Assert.That(storage.Members, Is.Empty);
@@ -98,7 +101,8 @@ public class TeamScenariosTests
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        Assert.Throws<OperationCanceledException>(() => create.ExecuteAsync(new CreateTeamCommand("Команда"), userId, cancellation.Token));
+        Assert.Throws<OperationCanceledException>(() =>
+            create.ExecuteAsync(new CreateTeamCommand("Команда"), userId, cancellation.Token));
         Assert.That(storage.TransactionCount, Is.Zero);
     }
 
@@ -138,7 +142,8 @@ public class TeamScenariosTests
     public async Task Get_MemberCanReadTeam(TeamRole role)
     {
         var team = SeedTeam(userId, role);
-        Assert.That(await get.ExecuteAsync(team.Id, userId), Is.EqualTo(new TeamDetails(team.Id, team.Name, team.CreatedAt, role)));
+        Assert.That(await get.ExecuteAsync(team.Id, userId),
+            Is.EqualTo(new TeamDetails(team.Id, team.Name, team.CreatedAt, role)));
     }
 
     [Test]
@@ -208,17 +213,17 @@ public class TeamScenariosTests
 
     private sealed class Clock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => Now;
+        public override DateTimeOffset GetUtcNow()
+        {
+            return Now;
+        }
     }
 
     private sealed class Storage : ITeamRepository, ITeamMemberRepository, ITeamReader, ITransactionRunner
     {
-        public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-        public Task<int> CountOwnersAsync(Guid teamId, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-        public Task RemoveAsync(TeamMember member, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
+        private readonly List<TeamMember> pendingMembers = [];
+        private readonly List<Team> pendingTeams = [];
+        private bool transactionActive;
 
         public List<Team> Teams { get; } = [];
         public List<TeamMember> Members { get; } = [];
@@ -228,9 +233,64 @@ public class TeamScenariosTests
         public Exception Failure { get; } = new InvalidOperationException("Storage failed");
         public bool ReaderCalled { get; private set; }
         public Guid LastUserId { get; private set; }
-        private bool transactionActive;
-        private readonly List<Team> pendingTeams = [];
-        private readonly List<TeamMember> pendingMembers = [];
+
+        public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<int> CountOwnersAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task RemoveAsync(TeamMember member, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken)
+        {
+            Assert.That(transactionActive, Is.True);
+            Assert.That(pendingTeams.Any(x => x.Id == entity.TeamId), Is.True);
+            if (FailMemberAdd)
+                throw Failure;
+            pendingMembers.Add(entity);
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> IsMemberAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<TeamDetails>> ListForUserAsync(Guid userId, CancellationToken cancellationToken)
+        {
+            ReaderCalled = true;
+            LastUserId = userId;
+            IReadOnlyList<TeamDetails> result = Teams.Join(Members.Where(x => x.UserId == userId),
+                    team => team.Id, member => member.TeamId,
+                    (team, member) => new TeamDetails(team.Id, team.Name, team.CreatedAt, member.Role))
+                .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).ToArray();
+            return Task.FromResult(result);
+        }
+
+        public async Task<TeamDetails?> GetForUserAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
+        {
+            return (await ListForUserAsync(userId, cancellationToken)).SingleOrDefault(x => x.Id == teamId);
+        }
+
+        public Task AddAsync(Team entity, CancellationToken cancellationToken)
+        {
+            Assert.That(transactionActive, Is.True);
+            pendingTeams.Add(entity);
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> LockAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
 
         public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
         {
@@ -254,41 +314,5 @@ public class TeamScenariosTests
                 pendingMembers.Clear();
             }
         }
-
-        public Task AddAsync(Team entity, CancellationToken cancellationToken)
-        {
-            Assert.That(transactionActive, Is.True);
-            pendingTeams.Add(entity);
-            return Task.CompletedTask;
-        }
-
-        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken)
-        {
-            Assert.That(transactionActive, Is.True);
-            Assert.That(pendingTeams.Any(x => x.Id == entity.TeamId), Is.True);
-            if (FailMemberAdd)
-                throw Failure;
-            pendingMembers.Add(entity);
-            return Task.CompletedTask;
-        }
-
-        public Task<IReadOnlyList<TeamDetails>> ListForUserAsync(Guid userId, CancellationToken cancellationToken)
-        {
-            ReaderCalled = true;
-            LastUserId = userId;
-            IReadOnlyList<TeamDetails> result = Teams.Join(Members.Where(x => x.UserId == userId),
-                    team => team.Id, member => member.TeamId,
-                    (team, member) => new TeamDetails(team.Id, team.Name, team.CreatedAt, member.Role))
-                .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).ToArray();
-            return Task.FromResult(result);
-        }
-
-        public async Task<TeamDetails?> GetForUserAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
-        {
-            return (await ListForUserAsync(userId, cancellationToken)).SingleOrDefault(x => x.Id == teamId);
-        }
-
-        public Task<bool> LockAsync(Guid teamId, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<bool> IsMemberAsync(Guid teamId, Guid userId, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

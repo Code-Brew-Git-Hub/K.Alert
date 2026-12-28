@@ -6,58 +6,38 @@ namespace ReminderService.Domain.Entities;
 
 public class Reminder
 {
+    private const int MaxTitleLength = 200;
+    private const int MaxTextLength = 3800;
+
+    // EF Core загружает сохранённое расписание из отдельных столбцов.
+    private Reminder()
+    {
+    }
+
     public Reminder(
         Guid id,
         Guid teamId,
         string title,
         string text,
-        DateOnly startLocalDate,
-        TimeOnly localTime,
-        string timeZoneId,
-        RepeatUnit repeatUnit,
-        int? repeatInterval,
-        DateOnly? endLocalDate,
+        ReminderSchedule schedule,
         Guid createdByUserId,
         DateTimeOffset createdAt)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор напоминания не должен быть пустым.",
-                nameof(id));
+        DomainValidator.ValidateId(id, "Идентификатор напоминания");
+        DomainValidator.ValidateId(teamId, "Идентификатор команды");
+        DomainValidator.ValidateId(createdByUserId, "Идентификатор автора");
+        var normalizedTitle = ValidateContentAndNormalizeTitle(title, text);
 
-        if (teamId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор команды не должен быть пустым.",
-                nameof(teamId));
+        ArgumentNullException.ThrowIfNull(schedule);
 
-        if (createdByUserId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор автора не должен быть пустым.",
-                nameof(createdByUserId));
-
-        ValidateContent(title, text);
-
-        var schedule = new ReminderSchedule(
-            startLocalDate,
-            localTime,
-            timeZoneId,
-            repeatUnit,
-            repeatInterval,
-            endLocalDate);
-
-        var nextOccurrenceAt = GetFirstFutureOccurrence(schedule, createdAt);
+        var nextOccurrenceAt = GetFirstFutureOccurrenceOrThrow(schedule, createdAt);
 
         Id = id;
         TeamId = teamId;
-        Title = title.Trim();
+        Title = normalizedTitle;
         Text = text;
 
-        StartLocalDate = startLocalDate;
-        LocalTime = localTime;
-        TimeZoneId = timeZoneId;
-        RepeatUnit = repeatUnit;
-        RepeatInterval = repeatInterval;
-        EndLocalDate = endLocalDate;
+        ApplySchedule(schedule);
 
         NextOccurrenceAt = nextOccurrenceAt;
         Status = ReminderStatus.Active;
@@ -70,12 +50,12 @@ public class Reminder
 
     public Guid Id { get; private set; }
     public Guid TeamId { get; private set; }
-    public string Title { get; private set; }
-    public string Text { get; private set; }
+    public string Title { get; private set; } = null!;
+    public string Text { get; private set; } = null!;
 
     public DateOnly StartLocalDate { get; private set; }
     public TimeOnly LocalTime { get; private set; }
-    public string TimeZoneId { get; private set; }
+    public string TimeZoneId { get; private set; } = null!;
     public RepeatUnit RepeatUnit { get; private set; }
     public int? RepeatInterval { get; private set; }
     public DateOnly? EndLocalDate { get; private set; }
@@ -93,11 +73,10 @@ public class Reminder
         string text,
         DateTimeOffset updatedAt)
     {
-        EnsureNotDeleted();
-        ValidateContent(title, text);
+        ValidateNotDeleted();
+        var normalizedTitle = ValidateContentAndNormalizeTitle(title, text);
         ValidateChangeTime(updatedAt);
 
-        var normalizedTitle = title.Trim();
         if (Title == normalizedTitle && Text == text)
             return;
 
@@ -108,36 +87,20 @@ public class Reminder
     }
 
     public void ChangeSchedule(
-        DateOnly startLocalDate,
-        TimeOnly localTime,
-        string timeZoneId,
-        RepeatUnit repeatUnit,
-        int? repeatInterval,
-        DateOnly? endLocalDate,
+        ReminderSchedule schedule,
         DateTimeOffset updatedAt)
     {
-        EnsureNotDeleted();
+        ValidateNotDeleted();
         ValidateChangeTime(updatedAt);
 
-        var schedule = new ReminderSchedule(
-            startLocalDate,
-            localTime,
-            timeZoneId,
-            repeatUnit,
-            repeatInterval,
-            endLocalDate);
+        ArgumentNullException.ThrowIfNull(schedule);
 
         if (schedule == GetSchedule())
             return;
 
-        var firstOccurrenceAt = GetFirstFutureOccurrence(schedule, updatedAt);
+        var firstOccurrenceAt = GetFirstFutureOccurrenceOrThrow(schedule, updatedAt);
 
-        StartLocalDate = startLocalDate;
-        LocalTime = localTime;
-        TimeZoneId = timeZoneId;
-        RepeatUnit = repeatUnit;
-        RepeatInterval = repeatInterval;
-        EndLocalDate = endLocalDate;
+        ApplySchedule(schedule);
         NextOccurrenceAt = Status == ReminderStatus.Paused ? null : firstOccurrenceAt;
 
         if (Status == ReminderStatus.Completed)
@@ -148,8 +111,8 @@ public class Reminder
 
     public void Pause(DateTimeOffset updatedAt)
     {
-        EnsureNotDeleted();
-        EnsureScheduleEditable();
+        ValidateNotDeleted();
+        ValidatePauseState();
         ValidateChangeTime(updatedAt);
 
         if (Status == ReminderStatus.Paused)
@@ -163,23 +126,15 @@ public class Reminder
 
     public void Resume(DateTimeOffset updatedAt)
     {
-        EnsureNotDeleted();
+        ValidateNotDeleted();
         ValidateChangeTime(updatedAt);
 
         if (Status == ReminderStatus.Active)
             return;
 
-        if (Status != ReminderStatus.Paused)
-            throw new DomainException(
-                DomainError.InvalidReminderState,
-                "Возобновить можно только напоминание на паузе.");
+        ValidateResumeState();
 
-        var nextOccurrenceAt = ScheduleCalculator.FindAfter(GetSchedule(), updatedAt)
-                               ?? throw new DomainException(
-                                   DomainError.NoFutureOccurrences,
-                                   "В расписании нет будущих срабатываний.");
-
-        NextOccurrenceAt = nextOccurrenceAt;
+        NextOccurrenceAt = GetNextOccurrenceOrThrow(updatedAt);
         Status = ReminderStatus.Active;
 
         Touch(updatedAt);
@@ -187,29 +142,10 @@ public class Reminder
 
     public void AdvanceSchedule(DateTimeOffset updatedAt)
     {
-        EnsureNotDeleted();
-        if (Status != ReminderStatus.Active)
-            throw new DomainException(
-                DomainError.InvalidReminderState,
-                "Продвинуть можно только активное расписание.");
+        ValidateNotDeleted();
+        var currentOccurrenceAt = GetDueOccurrenceOrThrow(updatedAt);
 
-        ValidateChangeTime(updatedAt);
-
-        var currentOccurrenceAt = NextOccurrenceAt!.Value;
-        if (updatedAt < currentOccurrenceAt)
-            throw new DomainException(
-                DomainError.InvalidReminderState,
-                "Время текущего срабатывания ещё не наступило.");
-
-        var schedule = new ReminderSchedule(
-            StartLocalDate,
-            LocalTime,
-            TimeZoneId,
-            RepeatUnit,
-            RepeatInterval,
-            EndLocalDate);
-
-        NextOccurrenceAt = ScheduleCalculator.FindAfter(schedule, currentOccurrenceAt);
+        NextOccurrenceAt = ScheduleCalculator.FindAfter(GetSchedule(), currentOccurrenceAt);
 
         if (!NextOccurrenceAt.HasValue)
             Status = ReminderStatus.Completed;
@@ -230,12 +166,22 @@ public class Reminder
         Touch(updatedAt);
     }
 
-    private void EnsureNotDeleted()
+    private void ValidateNotDeleted()
     {
         if (Status == ReminderStatus.Deleted)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.ReminderDeleted,
                 "Нельзя изменить удалённое напоминание.");
+    }
+
+    private void ApplySchedule(ReminderSchedule schedule)
+    {
+        StartLocalDate = schedule.StartLocalDate;
+        LocalTime = schedule.LocalTime;
+        TimeZoneId = schedule.TimeZoneId;
+        RepeatUnit = schedule.RepeatUnit;
+        RepeatInterval = schedule.RepeatInterval;
+        EndLocalDate = schedule.EndLocalDate;
     }
 
     private ReminderSchedule GetSchedule()
@@ -249,7 +195,7 @@ public class Reminder
             EndLocalDate);
     }
 
-    private static DateTimeOffset GetFirstFutureOccurrence(
+    private static DateTimeOffset GetFirstFutureOccurrenceOrThrow(
         ReminderSchedule schedule,
         DateTimeOffset now)
     {
@@ -259,17 +205,17 @@ public class Reminder
             DateTimeOffset.MinValue);
 
         if (!firstOccurrenceAt.HasValue || firstOccurrenceAt.Value <= now)
-            throw new ArgumentException(
-                "Первое срабатывание расписания должно быть строго в будущем.",
-                "startLocalDate");
+            throw new DomainValidationException(
+                DomainValidationError.InvalidStartLocalDate,
+                "Первое срабатывание расписания должно быть строго в будущем.");
 
         return firstOccurrenceAt.Value;
     }
 
-    private void EnsureScheduleEditable()
+    private void ValidatePauseState()
     {
         if (Status is not (ReminderStatus.Active or ReminderStatus.Paused))
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.InvalidReminderState,
                 "Операция доступна только для активного напоминания " +
                 "или напоминания на паузе.");
@@ -289,33 +235,69 @@ public class Reminder
         Version++;
     }
 
-    private static void ValidateContent(string title, string text)
+    private static string ValidateContentAndNormalizeTitle(string title, string text)
     {
         if (string.IsNullOrWhiteSpace(title))
-            throw new ArgumentException(
-                "Название напоминания не должно быть пустым.",
-                nameof(title));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidTitle,
+                "Название напоминания не должно быть пустым.");
 
         if (string.IsNullOrWhiteSpace(text))
-            throw new ArgumentException(
-                "Текст напоминания не должен быть пустым.",
-                nameof(text));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidText,
+                "Текст напоминания не должен быть пустым.");
 
         var normalizedTitle = title.Trim();
 
-        if (normalizedTitle.Length > 200)
-            throw new ArgumentException(
-                "Название не должно быть длиннее 200 единиц UTF-16.",
-                nameof(title));
+        if (normalizedTitle.Length > MaxTitleLength)
+            throw new DomainValidationException(
+                DomainValidationError.InvalidTitle,
+                $"Название не должно быть длиннее {MaxTitleLength} единиц UTF-16.");
 
         if (normalizedTitle.IndexOfAny(['\r', '\n', '\v', '\f', '\u0085', '\u2028', '\u2029']) >= 0)
-            throw new ArgumentException(
-                "Название не должно содержать переносы строк.",
-                nameof(title));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidTitle,
+                "Название не должно содержать переносы строк.");
 
-        if (text.Length > 3800)
-            throw new ArgumentException(
-                "Текст не должен быть длиннее 3800 единиц UTF-16.",
-                nameof(text));
+        if (text.Length > MaxTextLength)
+            throw new DomainValidationException(
+                DomainValidationError.InvalidText,
+                $"Текст не должен быть длиннее {MaxTextLength} единиц UTF-16.");
+
+        return normalizedTitle;
+    }
+
+    private void ValidateResumeState()
+    {
+        if (Status != ReminderStatus.Paused)
+            throw new DomainRuleException(
+                DomainError.InvalidReminderState,
+                "Возобновить можно только напоминание на паузе.");
+    }
+
+    private DateTimeOffset GetNextOccurrenceOrThrow(DateTimeOffset updatedAt)
+    {
+        return ScheduleCalculator.FindAfter(GetSchedule(), updatedAt)
+               ?? throw new DomainRuleException(
+                   DomainError.NoFutureOccurrences,
+                   "В расписании нет будущих срабатываний.");
+    }
+
+    private DateTimeOffset GetDueOccurrenceOrThrow(DateTimeOffset updatedAt)
+    {
+        if (Status != ReminderStatus.Active)
+            throw new DomainRuleException(
+                DomainError.InvalidReminderState,
+                "Продвинуть можно только активное расписание.");
+
+        ValidateChangeTime(updatedAt);
+
+        var currentOccurrenceAt = NextOccurrenceAt!.Value;
+        if (updatedAt < currentOccurrenceAt)
+            throw new DomainRuleException(
+                DomainError.InvalidReminderState,
+                "Время текущего срабатывания ещё не наступило.");
+
+        return currentOccurrenceAt;
     }
 }

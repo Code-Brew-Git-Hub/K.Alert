@@ -5,7 +5,19 @@ umask 077
 export MSYS2_ARG_CONV_EXCL='*'
 mkdir -p secrets certificates
 chmod 700 secrets certificates
-[[ -f .env ]] || cp .env.example .env
+# Preserve existing settings, including empty values and project-specific keys.
+touch .env
+while IFS= read -r line || [[ -n "$line" ]]; do
+    line=${line%$'\r'}
+    [[ "$line" =~ ^([A-Za-z_][A-Za-z0-9_]*)= ]] || continue
+    key=${BASH_REMATCH[1]}
+    if ! grep -Eq "^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=" .env; then
+        if [[ -s .env && -n "$(tail -c 1 .env)" ]]; then
+            printf '\n' >> .env
+        fi
+        printf '%s\n' "$line" >> .env
+    fi
+done < .env.example
 for key in postgres_password delivery_service_key telegram_webhook_secret; do
     if [[ ! -e secrets/$key ]]; then
         openssl rand -base64 32 | tr '+/' '_-' | tr -d '=\r\n' > "secrets/$key"

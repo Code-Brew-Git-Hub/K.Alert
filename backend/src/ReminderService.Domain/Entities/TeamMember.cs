@@ -1,4 +1,5 @@
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.Domain.Entities;
 
@@ -10,16 +11,8 @@ public class TeamMember
         TeamRole role,
         DateTimeOffset joinedAt)
     {
-        if (teamId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор команды не должен быть пустым.",
-                nameof(teamId));
-
-        if (userId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор пользователя не должен быть пустым.",
-                nameof(userId));
-
+        DomainValidator.ValidateId(teamId, "Идентификатор команды");
+        DomainValidator.ValidateId(userId, "Идентификатор пользователя");
         ValidateRole(role);
 
         TeamId = teamId;
@@ -43,9 +36,8 @@ public class TeamMember
     private static void ValidateRole(TeamRole role)
     {
         if (!Enum.IsDefined(role))
-            throw new ArgumentOutOfRangeException(
-                nameof(role),
-                role,
+            throw new DomainValidationException(
+                DomainValidationError.InvalidRole,
                 "Указана неизвестная роль участника команды.");
     }
 }

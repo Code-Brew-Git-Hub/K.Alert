@@ -20,7 +20,9 @@ internal sealed class DeliveryWorkerOnlyAttribute : AuthorizeAttribute
 }
 
 internal sealed class DeliveryWorkerAuthenticationHandler(
-    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder,
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder,
     IConfiguration configuration) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "DeliveryWorker";
@@ -28,7 +30,8 @@ internal sealed class DeliveryWorkerAuthenticationHandler(
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var header = Request.Headers.Authorization;
-        if (!Request.IsHttps || header.Count != 1 || !AuthenticationHeaderValue.TryParse(header[0], out var authorization)
+        if (!Request.IsHttps || header.Count != 1 ||
+            !AuthenticationHeaderValue.TryParse(header[0], out var authorization)
             || !authorization.Scheme.Equals("Bearer", StringComparison.OrdinalIgnoreCase)
             || authorization.Parameter is not { Length: 43 } token
             || token.Contains('=') || !Base64Url.IsValid(token))
@@ -51,6 +54,9 @@ internal sealed class DeliveryWorkerAuthenticationHandler(
             "unauthorized", "Необходима служебная авторизация"));
     }
 
-    private static bool Matches(string? expected, byte[] supplied) =>
-        expected is { Length: 43 } && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expected), supplied);
+    private static bool Matches(string? expected, byte[] supplied)
+    {
+        return expected is { Length: 43 } &&
+               CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expected), supplied);
+    }
 }

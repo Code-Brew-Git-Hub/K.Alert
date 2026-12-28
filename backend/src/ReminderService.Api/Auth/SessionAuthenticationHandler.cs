@@ -9,7 +9,9 @@ using ReminderService.Application.Errors;
 namespace ReminderService.Api.Auth;
 
 internal sealed class SessionAuthenticationHandler(
-    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder,
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder,
     GetCurrentUser currentUser) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "Session";
@@ -36,6 +38,8 @@ internal sealed class SessionAuthenticationHandler(
         }
     }
 
-    protected override Task HandleChallengeAsync(AuthenticationProperties properties) =>
-        ApiResponse.WriteErrorAsync(Context, ApiResponse.Unauthorized(Context));
+    protected override Task HandleChallengeAsync(AuthenticationProperties properties)
+    {
+        return ApiResponse.WriteErrorAsync(Context, ApiResponse.Unauthorized(Context));
+    }
 }

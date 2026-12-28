@@ -32,6 +32,7 @@ internal sealed class TeamInvitationConfiguration : IEntityTypeConfiguration<Tea
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(invitation => invitation.AcceptedByUserId)
             .OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(invitation => invitation.TokenHash).HasDatabaseName("ux_team_invitations_token_hash").IsUnique();
+        builder.HasIndex(invitation => invitation.TokenHash).HasDatabaseName("ux_team_invitations_token_hash")
+            .IsUnique();
     }
 }

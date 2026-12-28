@@ -2,6 +2,7 @@ using ReminderService.Application.Abstractions.Persistence;
 using ReminderService.Application.Scheduling;
 using ReminderService.Domain.Entities;
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Scheduling;
 
 namespace ReminderService.UnitTests.ApplicationTests.SchedulingTests;
 
@@ -10,9 +11,9 @@ public class ProcessDueRemindersTests
     private static readonly DateTimeOffset CreatedAt = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Now = CreatedAt.AddDays(3).AddHours(12);
     private readonly Guid teamId = Guid.NewGuid();
-    private Storage storage = null!;
     private Clock clock = null!;
     private ProcessDueReminders scenario = null!;
+    private Storage storage = null!;
 
     [SetUp]
     public void SetUp()
@@ -54,8 +55,8 @@ public class ProcessDueRemindersTests
                 Is.EquivalentTo(new[] { firstChannel.Id, secondChannel.Id }));
             Assert.That(storage.Deliveries.Select(x => x.Id).Distinct().Count(), Is.EqualTo(2));
             Assert.That(storage.Deliveries.All(x => x.OccurrenceId == occurrence.Id
-                && x.Status == DeliveryStatus.Pending && x.AttemptCount == 0
-                && x.NextAttemptAt == Now && x.CreatedAt == Now), Is.True);
+                                                    && x.Status == DeliveryStatus.Pending && x.AttemptCount == 0
+                                                    && x.NextAttemptAt == Now && x.CreatedAt == Now), Is.True);
             Assert.That(storage.Deliveries.Single(x => x.ChannelId == firstChannel.Id).DestinationSnapshot,
                 Is.EqualTo(firstChannel.Settings));
             Assert.That(storage.Deliveries.Single(x => x.ChannelId == firstChannel.Id).ChannelTypeSnapshot,
@@ -140,8 +141,8 @@ public class ProcessDueRemindersTests
     public async Task Execute_BatchLimit_CanContinueMissedScheduleOnNextCall()
     {
         storage.Reminders.Add(Reminder(RepeatUnit.Day));
-        Assert.That(await scenario.ExecuteAsync(maxCount: 2), Is.EqualTo(2));
-        Assert.That(await scenario.ExecuteAsync(maxCount: 2), Is.EqualTo(1));
+        Assert.That(await scenario.ExecuteAsync(2), Is.EqualTo(2));
+        Assert.That(await scenario.ExecuteAsync(2), Is.EqualTo(1));
         Assert.That(storage.Occurrences.Select(x => x.ScheduledAt).Distinct().Count(), Is.EqualTo(3));
     }
 
@@ -159,8 +160,8 @@ public class ProcessDueRemindersTests
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        Assert.ThrowsAsync<OperationCanceledException>(
-            () => scenario.ExecuteAsync(cancellationToken: cancellation.Token));
+        Assert.ThrowsAsync<OperationCanceledException>(() =>
+            scenario.ExecuteAsync(cancellationToken: cancellation.Token));
         Assert.That(storage.TransactionCount, Is.Zero);
     }
 
@@ -193,14 +194,19 @@ public class ProcessDueRemindersTests
         Assert.That(storage.Occurrences.Single().ScheduledAt, Is.EqualTo(CreatedAt.AddDays(1)));
     }
 
-    private Reminder Reminder(RepeatUnit unit = RepeatUnit.None, DateOnly? startDate = null) => new(
-        Guid.NewGuid(), teamId, "Название", " Текст\nсообщения ",
-        startDate ?? new DateOnly(2026, 12, 2), TimeOnly.MinValue, "Etc/UTC",
-        unit, unit == RepeatUnit.None ? null : 1, null, Guid.NewGuid(), CreatedAt);
+    private Reminder Reminder(RepeatUnit unit = RepeatUnit.None, DateOnly? startDate = null)
+    {
+        return new Reminder(Guid.NewGuid(), teamId, "Название", " Текст\nсообщения ",
+            new ReminderSchedule(startDate ?? new DateOnly(2026, 12, 2), TimeOnly.MinValue, "Etc/UTC", unit,
+                unit == RepeatUnit.None ? null : 1, null), Guid.NewGuid(), CreatedAt);
+    }
 
-    private DeliveryChannel Channel(Guid? channelTeamId = null) => new(
-        Guid.NewGuid(), channelTeamId ?? teamId, "Чат", ChannelType.Telegram,
-        "{\"chatId\":\"-1001234567890\"}", CreatedAt);
+    private DeliveryChannel Channel(Guid? channelTeamId = null)
+    {
+        return new DeliveryChannel(
+            Guid.NewGuid(), channelTeamId ?? teamId, "Чат", ChannelType.Telegram,
+            "{\"chatId\":\"-1001234567890\"}", CreatedAt);
+    }
 
     private sealed class Clock : TimeProvider
     {
@@ -218,6 +224,9 @@ public class ProcessDueRemindersTests
     private sealed class Storage : IReminderRepository, IDeliveryChannelRepository,
         IOccurrenceRepository, IDeliveryRepository, ITransactionRunner
     {
+        private readonly List<Delivery> pendingDeliveries = [];
+        private readonly List<ReminderOccurrence> pendingOccurrences = [];
+        private bool transactionActive;
         public List<Reminder> Reminders { get; } = [];
         public List<DeliveryChannel> Channels { get; } = [];
         public List<ReminderOccurrence> Occurrences { get; } = [];
@@ -227,9 +236,77 @@ public class ProcessDueRemindersTests
         public int AbortedTransactions { get; private set; }
         public int FailOnDeliveryNumber { get; set; }
         public Exception Failure { get; } = new InvalidOperationException("Storage failed");
-        private bool transactionActive;
-        private readonly List<ReminderOccurrence> pendingOccurrences = [];
-        private readonly List<Delivery> pendingDeliveries = [];
+
+        Task<DeliveryChannel?> IDeliveryChannelRepository.GetForTeamUpdateAsync(
+            Guid teamId, Guid channelId, CancellationToken cancellationToken, bool includeDeleted)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<DeliveryChannel>> ListActiveAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            Assert.That(transactionActive, Is.True);
+            IReadOnlyList<DeliveryChannel> channels = Channels
+                .Where(x => x.TeamId == teamId && x.IsEnabled && x.DeletedAt is null).ToArray();
+            return Task.FromResult(channels);
+        }
+
+        public Task<bool> HasActiveAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<DeliveryForManagement?> GetForTeamUpdateAsync(
+            Guid teamId, Guid deliveryId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<Delivery?> GetForUpdateAsync(Guid deliveryId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<DeliveryForClaim>> ListReadyForUpdateAsync(
+            DateTimeOffset readyAt, int maxCount, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task AddAsync(Delivery delivery, CancellationToken cancellationToken)
+        {
+            Assert.That(transactionActive, Is.True);
+            if (pendingDeliveries.Count + 1 == FailOnDeliveryNumber)
+                throw Failure;
+            pendingDeliveries.Add(delivery);
+            return Task.CompletedTask;
+        }
+
+        public Task AddAsync(ReminderOccurrence occurrence, CancellationToken cancellationToken)
+        {
+            Assert.That(transactionActive, Is.True);
+            pendingOccurrences.Add(occurrence);
+            return Task.CompletedTask;
+        }
+
+        Task<Reminder?> IReminderRepository.GetForTeamUpdateAsync(
+            Guid teamId, Guid reminderId, CancellationToken cancellationToken, bool includeDeleted)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<Reminder?> GetNextDueForUpdateAsync(DateTimeOffset dueAt, CancellationToken cancellationToken)
+        {
+            Assert.That(transactionActive, Is.True);
+            return Task.FromResult(Reminders
+                .Where(x => x.Status == ReminderStatus.Active && x.NextOccurrenceAt <= dueAt)
+                .OrderBy(x => x.NextOccurrenceAt).ThenBy(x => x.Id).FirstOrDefault());
+        }
+
+        public Task AddAsync(Reminder reminder, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
 
         public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
         {
@@ -257,56 +334,5 @@ public class ProcessDueRemindersTests
                 transactionActive = false;
             }
         }
-
-        Task<Reminder?> IReminderRepository.GetForTeamUpdateAsync(
-            Guid teamId, Guid reminderId, CancellationToken cancellationToken, bool includeDeleted) => throw new NotSupportedException();
-
-        public Task<Reminder?> GetNextDueForUpdateAsync(DateTimeOffset dueAt, CancellationToken cancellationToken)
-        {
-            Assert.That(transactionActive, Is.True);
-            return Task.FromResult(Reminders
-                .Where(x => x.Status == ReminderStatus.Active && x.NextOccurrenceAt <= dueAt)
-                .OrderBy(x => x.NextOccurrenceAt).ThenBy(x => x.Id).FirstOrDefault());
-        }
-
-        Task<DeliveryChannel?> IDeliveryChannelRepository.GetForTeamUpdateAsync(
-            Guid teamId, Guid channelId, CancellationToken cancellationToken, bool includeDeleted) =>
-            throw new NotSupportedException();
-
-        public Task<IReadOnlyList<DeliveryChannel>> ListActiveAsync(Guid teamId, CancellationToken cancellationToken)
-        {
-            Assert.That(transactionActive, Is.True);
-            IReadOnlyList<DeliveryChannel> channels = Channels
-                .Where(x => x.TeamId == teamId && x.IsEnabled && x.DeletedAt is null).ToArray();
-            return Task.FromResult(channels);
-        }
-
-        public Task AddAsync(ReminderOccurrence occurrence, CancellationToken cancellationToken)
-        {
-            Assert.That(transactionActive, Is.True);
-            pendingOccurrences.Add(occurrence);
-            return Task.CompletedTask;
-        }
-
-        public Task<DeliveryForManagement?> GetForTeamUpdateAsync(
-            Guid teamId, Guid deliveryId, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<Delivery?> GetForUpdateAsync(Guid deliveryId, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<DeliveryForClaim>> ListReadyForUpdateAsync(
-            DateTimeOffset readyAt, int maxCount, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task AddAsync(Delivery delivery, CancellationToken cancellationToken)
-        {
-            Assert.That(transactionActive, Is.True);
-            if (pendingDeliveries.Count + 1 == FailOnDeliveryNumber)
-                throw Failure;
-            pendingDeliveries.Add(delivery);
-            return Task.CompletedTask;
-        }
-
-        public Task AddAsync(Reminder reminder, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<bool> HasActiveAsync(Guid teamId, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

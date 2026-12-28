@@ -33,7 +33,6 @@ internal sealed class ApiExceptionMiddleware(RequestDelegate next, ILogger<ApiEx
                 new Dictionary<string, string[]> { ["body"] = ["Передайте корректное тело запроса в JSON."] });
 
         if (exception is ApplicationErrorException applicationError)
-        {
             switch (applicationError.Error)
             {
                 case ApplicationError.EmailAlreadyExists:
@@ -48,12 +47,14 @@ internal sealed class ApiExceptionMiddleware(RequestDelegate next, ILogger<ApiEx
                     return ApiResponse.Error(context, StatusCodes.Status404NotFound,
                         "team_not_found", "Команда не найдена");
                 case ApplicationError.Forbidden:
-                    return ApiResponse.Error(context, StatusCodes.Status403Forbidden, "forbidden", applicationError.Message);
+                    return ApiResponse.Error(context, StatusCodes.Status403Forbidden, "forbidden",
+                        applicationError.Message);
                 case ApplicationError.TeamMemberNotFound:
                     return ApiResponse.Error(context, StatusCodes.Status404NotFound,
                         "team_member_not_found", applicationError.Message);
                 case ApplicationError.LastOwner:
-                    return ApiResponse.Error(context, StatusCodes.Status409Conflict, "last_owner", applicationError.Message);
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict, "last_owner",
+                        applicationError.Message);
                 case ApplicationError.UseLeaveEndpoint:
                     return ApiResponse.Error(context, StatusCodes.Status400BadRequest,
                         "use_leave_endpoint", applicationError.Message);
@@ -97,19 +98,37 @@ internal sealed class ApiExceptionMiddleware(RequestDelegate next, ILogger<ApiEx
                     return ApiResponse.Error(context, StatusCodes.Status409Conflict,
                         "no_active_channels", applicationError.Message);
             }
-        }
 
-        if (exception is DomainException domainError)
-        {
+        if (exception is DomainValidationException invalid && Enum.IsDefined(invalid.Error))
+            return ApiResponse.Validation(context, ApplicationValidationException.FromDomain(invalid).Errors);
+
+        if (exception is DomainRuleException domainError)
             switch (domainError.Error)
             {
+                case DomainError.DeliveryChannelDeleted:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict,
+                        "delivery_channel_deleted", domainError.Message);
+                case DomainError.ReminderDeleted:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict,
+                        "reminder_deleted", domainError.Message);
+                case DomainError.ConnectionRequestExpired:
+                    return ApiResponse.Error(context, StatusCodes.Status410Gone,
+                        "connection_request_expired", domainError.Message);
+                case DomainError.ChatNotSelected:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict,
+                        "chat_not_selected", domainError.Message);
+                case DomainError.ConnectionRequestAlreadyCompleted:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict,
+                        "connection_request_already_completed", domainError.Message);
                 case DomainError.InvitationAlreadyAccepted:
                     return ApiResponse.Error(context, StatusCodes.Status409Conflict,
                         "invitation_already_accepted", domainError.Message);
                 case DomainError.InvitationExpired:
-                    return ApiResponse.Error(context, StatusCodes.Status410Gone, "invitation_expired", domainError.Message);
+                    return ApiResponse.Error(context, StatusCodes.Status410Gone, "invitation_expired",
+                        domainError.Message);
                 case DomainError.InvitationRevoked:
-                    return ApiResponse.Error(context, StatusCodes.Status410Gone, "invitation_revoked", domainError.Message);
+                    return ApiResponse.Error(context, StatusCodes.Status410Gone, "invitation_revoked",
+                        domainError.Message);
                 case DomainError.InvalidReminderState:
                     return ApiResponse.Error(context, StatusCodes.Status409Conflict,
                         "invalid_reminder_state", domainError.Message);
@@ -120,13 +139,15 @@ internal sealed class ApiExceptionMiddleware(RequestDelegate next, ILogger<ApiEx
                     return ApiResponse.Error(context, StatusCodes.Status409Conflict,
                         "invalid_delivery_state", domainError.Message);
                 case DomainError.DeliveryClaimMismatch:
-                    return ApiResponse.Error(context, StatusCodes.Status409Conflict, "claim_mismatch", domainError.Message);
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict, "claim_mismatch",
+                        domainError.Message);
                 case DomainError.DeliveryClaimExpired:
-                    return ApiResponse.Error(context, StatusCodes.Status409Conflict, "claim_expired", "Срок захвата задания истёк");
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict, "claim_expired",
+                        "Срок захвата задания истёк");
                 case DomainError.DeliveryResultConflict:
-                    return ApiResponse.Error(context, StatusCodes.Status409Conflict, "result_conflict", domainError.Message);
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict, "result_conflict",
+                        domainError.Message);
             }
-        }
 
         logger.LogError(exception, "Unhandled API error for request {TraceId}.", context.TraceIdentifier);
         return ApiResponse.Error(context, StatusCodes.Status500InternalServerError,

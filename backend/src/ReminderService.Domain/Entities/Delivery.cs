@@ -5,6 +5,8 @@ namespace ReminderService.Domain.Entities;
 
 public class Delivery
 {
+    private const int MaxErrorLength = 1000;
+
     public Delivery(
         Guid id,
         Guid occurrenceId,
@@ -13,16 +15,10 @@ public class Delivery
         string destinationSnapshot,
         DateTimeOffset createdAt)
     {
-        ValidateId(id, nameof(id));
-        ValidateId(occurrenceId, nameof(occurrenceId));
-        ValidateId(channelId, nameof(channelId));
-
-        if (!Enum.IsDefined(channelTypeSnapshot))
-            throw new ArgumentOutOfRangeException(
-                nameof(channelTypeSnapshot),
-                channelTypeSnapshot,
-                "Указан неизвестный тип канала.");
-
+        DomainValidator.ValidateId(id);
+        DomainValidator.ValidateId(occurrenceId);
+        DomainValidator.ValidateId(channelId);
+        ValidateChannelTypeSnapshot(channelTypeSnapshot);
         TelegramDestination.Validate(destinationSnapshot, nameof(destinationSnapshot));
 
         Id = id;
@@ -64,34 +60,7 @@ public class Delivery
         DateTimeOffset leaseUntil,
         DateTimeOffset now)
     {
-        ValidateId(claimToken, nameof(claimToken));
-        ValidateChangeTime(now);
-
-        if (leaseUntil <= now)
-            throw new ArgumentException(
-                "Срок захвата должен заканчиваться позже текущего времени.",
-                nameof(leaseUntil));
-
-        var isReady =
-            (Status is DeliveryStatus.Pending
-                or DeliveryStatus.RetryScheduled)
-            && NextAttemptAt.HasValue
-            && NextAttemptAt.Value <= now;
-
-        var isLeaseExpired =
-            Status == DeliveryStatus.Processing
-            && LeaseUntil.HasValue
-            && LeaseUntil.Value <= now;
-
-        if (!isReady && !isLeaseExpired)
-            throw new DomainException(
-                DomainError.InvalidDeliveryState,
-                "Доставка пока недоступна для захвата.");
-
-        if (ClaimToken == claimToken)
-            throw new ArgumentException(
-                "Для нового захвата нужен новый токен.",
-                nameof(claimToken));
+        ValidateClaim(claimToken, leaseUntil, now);
 
         var nextAttemptCount = checked(AttemptCount + 1);
 
@@ -109,15 +78,16 @@ public class Delivery
         DateTimeOffset now,
         string? externalMessageId = null)
     {
-        // PostgreSQL хранит timestamptz с точностью до микросекунды.
-        var utcTicks = sentAt.UtcTicks;
-        var normalizedSentAt = new DateTimeOffset(
-            utcTicks - utcTicks % TimeSpan.TicksPerMicrosecond, TimeSpan.Zero);
+        var normalizedSentAt = NormalizeSentAt(sentAt);
+        ValidateClaimToken(claimToken);
 
-        if (IsRepeatedResult(
-                claimToken, DeliveryStatus.Sent, now,
-                sentAt: normalizedSentAt, externalMessageId: externalMessageId))
+        if (HasRecordedResult())
+        {
+            ValidateRepeatedResult(DeliveryStatus.Sent, normalizedSentAt, externalMessageId);
             return;
+        }
+
+        ValidateActiveLease(now);
 
         Status = DeliveryStatus.Sent;
         SentAt = normalizedSentAt;
@@ -134,15 +104,17 @@ public class Delivery
         DateTimeOffset nextAttemptAt,
         DateTimeOffset now)
     {
-        var normalizedError = NormalizeError(error);
-        if (IsRepeatedResult(
-                claimToken, DeliveryStatus.RetryScheduled, now, error: normalizedError))
-            return;
+        var normalizedError = ValidateAndNormalizeError(error);
+        ValidateClaimToken(claimToken);
 
-        if (nextAttemptAt <= now)
-            throw new ArgumentException(
-                "Повторная попытка должна быть назначена на будущее.",
-                nameof(nextAttemptAt));
+        if (HasRecordedResult())
+        {
+            ValidateRepeatedResult(DeliveryStatus.RetryScheduled, error: normalizedError);
+            return;
+        }
+
+        ValidateActiveLease(now);
+        ValidateNextAttemptAt(nextAttemptAt, now);
 
         Status = DeliveryStatus.RetryScheduled;
         LastError = normalizedError;
@@ -157,10 +129,16 @@ public class Delivery
         string error,
         DateTimeOffset now)
     {
-        var normalizedError = NormalizeError(error);
-        if (IsRepeatedResult(
-                claimToken, DeliveryStatus.Blocked, now, error: normalizedError))
+        var normalizedError = ValidateAndNormalizeError(error);
+        ValidateClaimToken(claimToken);
+
+        if (HasRecordedResult())
+        {
+            ValidateRepeatedResult(DeliveryStatus.Blocked, error: normalizedError);
             return;
+        }
+
+        ValidateActiveLease(now);
 
         Status = DeliveryStatus.Blocked;
         LastError = normalizedError;
@@ -173,11 +151,7 @@ public class Delivery
     public void Resume(DateTimeOffset now)
     {
         ValidateChangeTime(now);
-
-        if (Status != DeliveryStatus.Blocked)
-            throw new DomainException(
-                DomainError.InvalidDeliveryState,
-                "Возобновить можно только заблокированную доставку.");
+        ValidateResumeState();
 
         Status = DeliveryStatus.Pending;
         NextAttemptAt = now;
@@ -193,10 +167,7 @@ public class Delivery
         if (Status == DeliveryStatus.Cancelled)
             return;
 
-        if (Status != DeliveryStatus.Blocked)
-            throw new DomainException(
-                DomainError.InvalidDeliveryState,
-                "Отменить можно только заблокированную доставку.");
+        ValidateCancellationState();
 
         Status = DeliveryStatus.Cancelled;
         NextAttemptAt = null;
@@ -205,53 +176,34 @@ public class Delivery
         UpdatedAt = now;
     }
 
-    private bool IsRepeatedResult(
-        Guid claimToken,
+    private static DateTimeOffset NormalizeSentAt(DateTimeOffset sentAt)
+    {
+        // PostgreSQL хранит timestamptz с точностью до микросекунды.
+        var ticks = sentAt.UtcTicks;
+        return new DateTimeOffset(ticks - ticks % TimeSpan.TicksPerMicrosecond, TimeSpan.Zero);
+    }
+
+    // Повтор сохранённого результата допустим даже после истечения срока захвата.
+    private bool HasRecordedResult()
+    {
+        return Status is DeliveryStatus.Sent or DeliveryStatus.RetryScheduled or DeliveryStatus.Blocked;
+    }
+
+    private void ValidateRepeatedResult(
         DeliveryStatus resultStatus,
-        DateTimeOffset now,
         DateTimeOffset? sentAt = null,
         string? externalMessageId = null,
         string? error = null)
     {
-        ValidateId(claimToken, nameof(claimToken));
+        var matches = Status == resultStatus
+                      && (Status == DeliveryStatus.Sent
+                          ? SentAt == sentAt && ExternalMessageId == externalMessageId
+                          : LastError == error);
 
-        if (ClaimToken != claimToken)
-            throw new DomainException(
-                DomainError.DeliveryClaimMismatch,
-                "Токен захвата не соответствует текущему.");
-
-        // Уже сохранённый результат распознаётся до проверки срока захвата.
-        // Его повтор не изменяет время обновления и срок хранения истории.
-        if (Status is DeliveryStatus.Sent
-            or DeliveryStatus.RetryScheduled
-            or DeliveryStatus.Blocked)
-        {
-            var matches = Status == resultStatus
-                          && (Status == DeliveryStatus.Sent
-                              ? SentAt == sentAt && ExternalMessageId == externalMessageId
-                              : LastError == error);
-
-            if (matches)
-                return true;
-
-            throw new DomainException(
+        if (!matches)
+            throw new DomainRuleException(
                 DomainError.DeliveryResultConflict,
                 "Для этой попытки уже сохранён другой результат.");
-        }
-
-        if (Status != DeliveryStatus.Processing)
-            throw new DomainException(
-                DomainError.InvalidDeliveryState,
-                "Доставка не находится в обработке.");
-
-        ValidateChangeTime(now);
-
-        if (!LeaseUntil.HasValue || LeaseUntil.Value <= now)
-            throw new DomainException(
-                DomainError.DeliveryClaimExpired,
-                "Срок захвата доставки истёк.");
-
-        return false;
     }
 
     private void ClearClaim()
@@ -268,15 +220,7 @@ public class Delivery
                 nameof(now));
     }
 
-    private static void ValidateId(Guid value, string parameterName)
-    {
-        if (value == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор не должен быть пустым.",
-                parameterName);
-    }
-
-    private static string NormalizeError(string error)
+    private static string ValidateAndNormalizeError(string error)
     {
         if (string.IsNullOrWhiteSpace(error))
             throw new ArgumentException(
@@ -285,11 +229,105 @@ public class Delivery
 
         var normalizedError = error.Trim();
 
-        if (normalizedError.Length > 1000)
+        if (normalizedError.Length > MaxErrorLength)
             throw new ArgumentException(
-                "Описание ошибки не должно быть длиннее 1000 символов.",
+                $"Описание ошибки не должно быть длиннее {MaxErrorLength} символов.",
                 nameof(error));
 
         return normalizedError;
+    }
+
+    private static void ValidateChannelTypeSnapshot(ChannelType channelTypeSnapshot)
+    {
+        if (!Enum.IsDefined(channelTypeSnapshot))
+            throw new ArgumentOutOfRangeException(
+                nameof(channelTypeSnapshot),
+                channelTypeSnapshot,
+                "Указан неизвестный тип канала.");
+    }
+
+    private static void ValidateLeaseUntil(DateTimeOffset leaseUntil, DateTimeOffset now)
+    {
+        if (leaseUntil <= now)
+            throw new ArgumentException(
+                "Срок захвата должен заканчиваться позже текущего времени.",
+                nameof(leaseUntil));
+    }
+
+    private void ValidateClaim(Guid claimToken, DateTimeOffset leaseUntil, DateTimeOffset now)
+    {
+        DomainValidator.ValidateId(claimToken);
+        ValidateChangeTime(now);
+        ValidateLeaseUntil(leaseUntil, now);
+
+        var isReady =
+            Status is DeliveryStatus.Pending
+                or DeliveryStatus.RetryScheduled
+            && NextAttemptAt.HasValue
+            && NextAttemptAt.Value <= now;
+
+        var isLeaseExpired =
+            Status == DeliveryStatus.Processing
+            && LeaseUntil.HasValue
+            && LeaseUntil.Value <= now;
+
+        if (!isReady && !isLeaseExpired)
+            throw new DomainRuleException(
+                DomainError.InvalidDeliveryState,
+                "Доставка пока недоступна для захвата.");
+
+        if (ClaimToken == claimToken)
+            throw new ArgumentException(
+                "Для нового захвата нужен новый токен.",
+                nameof(claimToken));
+    }
+
+    private static void ValidateNextAttemptAt(DateTimeOffset nextAttemptAt, DateTimeOffset now)
+    {
+        if (nextAttemptAt <= now)
+            throw new ArgumentException(
+                "Повторная попытка должна быть назначена на будущее.",
+                nameof(nextAttemptAt));
+    }
+
+    private void ValidateResumeState()
+    {
+        if (Status != DeliveryStatus.Blocked)
+            throw new DomainRuleException(
+                DomainError.InvalidDeliveryState,
+                "Возобновить можно только заблокированную доставку.");
+    }
+
+    private void ValidateCancellationState()
+    {
+        if (Status != DeliveryStatus.Blocked)
+            throw new DomainRuleException(
+                DomainError.InvalidDeliveryState,
+                "Отменить можно только заблокированную доставку.");
+    }
+
+    private void ValidateClaimToken(Guid claimToken)
+    {
+        DomainValidator.ValidateId(claimToken);
+
+        if (ClaimToken != claimToken)
+            throw new DomainRuleException(
+                DomainError.DeliveryClaimMismatch,
+                "Токен захвата не соответствует текущему.");
+    }
+
+    private void ValidateActiveLease(DateTimeOffset now)
+    {
+        if (Status != DeliveryStatus.Processing)
+            throw new DomainRuleException(
+                DomainError.InvalidDeliveryState,
+                "Доставка не находится в обработке.");
+
+        ValidateChangeTime(now);
+
+        if (!LeaseUntil.HasValue || LeaseUntil.Value <= now)
+            throw new DomainRuleException(
+                DomainError.DeliveryClaimExpired,
+                "Срок захвата доставки истёк.");
     }
 }

@@ -1,0 +1,18 @@
+services:
+  webhook-proxy:
+    image: nginx:stable-alpine
+    networks: [backend, tunnel]
+    volumes:
+      - ./local/webhook.nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certificates/ca.crt:/etc/nginx/kalert-ca.crt:ro
+    depends_on:
+      api: {condition: service_healthy}
+  webhook-tunnel:
+    build:
+      context: ./local
+      dockerfile: Dockerfile.tunnel
+    networks: [tunnel]
+    depends_on: [webhook-proxy]
+
+networks:
+  tunnel: {}

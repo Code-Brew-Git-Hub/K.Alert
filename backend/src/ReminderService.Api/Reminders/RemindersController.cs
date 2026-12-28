@@ -22,7 +22,7 @@ public sealed class RemindersController : ControllerBase
     public async Task<IActionResult> Create(Guid teamId, CreateReminderRequest request,
         [FromServices] CreateReminder create, CancellationToken cancellationToken)
     {
-        var schedule = request.ReadSchedule(requireEndDate: false);
+        var schedule = request.ReadSchedule(false);
         var command = new CreateReminderCommand(teamId, request.Title ?? "", request.Text ?? "",
             schedule.StartDate, schedule.LocalTime, schedule.TimeZoneId, schedule.RepeatUnit,
             schedule.RepeatInterval, schedule.EndDate);
@@ -71,7 +71,7 @@ public sealed class RemindersController : ControllerBase
         [FromServices] ChangeReminderSchedule change, CancellationToken cancellationToken)
     {
         var version = ParseVersion(request.Version);
-        var schedule = request.ReadSchedule(requireEndDate: true);
+        var schedule = request.ReadSchedule(true);
         var command = new ChangeReminderScheduleCommand(teamId, reminderId, version, schedule.StartDate,
             schedule.LocalTime, schedule.TimeZoneId, schedule.RepeatUnit, schedule.RepeatInterval, schedule.EndDate);
         var reminder = await change.ExecuteAsync(command, CurrentUserId, cancellationToken);
@@ -105,8 +105,10 @@ public sealed class RemindersController : ControllerBase
         return NoContent();
     }
 
-    private static long ParseVersion(string? value) =>
-        long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var version) && version > 0
+    private static long ParseVersion(string? value)
+    {
+        return long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var version) && version > 0
             ? version
             : throw new ApplicationValidationException("version", "Укажите положительную версию напоминания.");
+    }
 }

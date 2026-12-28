@@ -22,7 +22,8 @@ internal static class DependencyInjection
             });
 
         services.AddAuthentication(SessionAuthenticationHandler.SchemeName)
-            .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName,
+            .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(
+                SessionAuthenticationHandler.SchemeName,
                 _ => { })
             .AddScheme<AuthenticationSchemeOptions, DeliveryWorkerAuthenticationHandler>(
                 DeliveryWorkerAuthenticationHandler.SchemeName,
@@ -34,7 +35,8 @@ internal static class DependencyInjection
         if (!string.IsNullOrWhiteSpace(keyRingPath))
             protection.PersistKeysToFileSystem(new DirectoryInfo(keyRingPath));
         else if (!builder.Environment.IsDevelopment())
-            throw new InvalidOperationException("Set DataProtection:KeyRingPath to the shared persistent key directory.");
+            throw new InvalidOperationException(
+                "Set DataProtection:KeyRingPath to the shared persistent key directory.");
 
         services.AddAntiforgery(options =>
         {

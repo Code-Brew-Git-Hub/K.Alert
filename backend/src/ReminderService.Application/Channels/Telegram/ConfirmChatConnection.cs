@@ -10,9 +10,14 @@ using ReminderService.Domain.Enums;
 namespace ReminderService.Application.Channels.Telegram;
 
 public sealed class ConfirmChatConnection(
-    ITelegramChatConnectionRepository requests, ITelegramChannelConnectionStore channels,
-    ITeamRepository teams, TeamAccessService teamAccess, ITransactionRunner transactions,
-    ITelegramConfirmationLock confirmationLock, ITelegramConnectionProbe probe, TimeProvider timeProvider)
+    ITelegramChatConnectionRepository requests,
+    ITelegramChannelConnectionStore channels,
+    ITeamRepository teams,
+    TeamAccessService teamAccess,
+    ITransactionRunner transactions,
+    ITelegramConfirmationLock confirmationLock,
+    ITelegramConnectionProbe probe,
+    TimeProvider timeProvider)
 {
     public Task<Guid> ExecuteAsync(
         Guid teamId, Guid requestId, Guid currentUserId, CancellationToken cancellationToken = default)
@@ -26,7 +31,7 @@ public sealed class ConfirmChatConnection(
             {
                 await teamAccess.RequireOwnerAsync(teamId, currentUserId, token);
                 var request = await requests.GetForTeamUpdateAsync(teamId, requestId, token)
-                    ?? throw ChatConnectionAccess.NotFound();
+                              ?? throw ChatConnectionAccess.NotFound();
                 ChatConnectionAccess.RequireInitiator(request, currentUserId);
                 return (request.ChannelId, request.ChatId, request.ExpiresAt);
             }, ct);
@@ -50,13 +55,14 @@ public sealed class ConfirmChatConnection(
                 if (!await teams.LockAsync(teamId, token))
                     throw new ApplicationErrorException(ApplicationError.TeamNotFound, "Команда не найдена.");
                 var request = await requests.GetForTeamUpdateAsync(teamId, requestId, token)
-                    ?? throw ChatConnectionAccess.NotFound();
+                              ?? throw ChatConnectionAccess.NotFound();
 
                 var channel = await channels.FindConnectedAsync(teamId, chatId, token);
                 var completedAt = timeProvider.GetUtcNow();
                 if (channel is null)
                 {
-                    var settings = JsonSerializer.Serialize(new { chatId = chatId.ToString(CultureInfo.InvariantCulture) });
+                    var settings = JsonSerializer.Serialize(new
+                        { chatId = chatId.ToString(CultureInfo.InvariantCulture) });
                     channel = new DeliveryChannel(Guid.NewGuid(), teamId, request.ChatTitle!, ChannelType.Telegram,
                         settings, completedAt);
                     await channels.AddAsync(channel, token);

@@ -48,15 +48,26 @@ public sealed class OccurrencesController(ListOccurrences list, GetOccurrenceDet
         return value;
     }
 
-    private sealed record OccurrenceResponse(Guid Id, Guid ReminderId, DateTime ScheduledAt, string TitleSnapshot,
-        string TextSnapshot, DateTime CreatedAt, DeliverySummary DeliverySummary, bool IsFullyDelivered, bool IsSkipped)
+    private sealed record OccurrenceResponse(
+        Guid Id,
+        Guid ReminderId,
+        DateTime ScheduledAt,
+        string TitleSnapshot,
+        string TextSnapshot,
+        DateTime CreatedAt,
+        DeliverySummary DeliverySummary,
+        bool IsFullyDelivered,
+        bool IsSkipped)
     {
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<DeliveryResponse>? Deliveries { get; init; }
 
-        public static OccurrenceResponse From(OccurrenceListItem occurrence) =>
-            new(occurrence.Id, occurrence.ReminderId, ApiTimestamp.ToUtc(occurrence.ScheduledAt),
+        public static OccurrenceResponse From(OccurrenceListItem occurrence)
+        {
+            return new OccurrenceResponse(occurrence.Id, occurrence.ReminderId,
+                ApiTimestamp.ToUtc(occurrence.ScheduledAt),
                 occurrence.TitleSnapshot, occurrence.TextSnapshot, ApiTimestamp.ToUtc(occurrence.CreatedAt),
                 occurrence.DeliverySummary, occurrence.IsFullyDelivered, occurrence.IsSkipped);
+        }
     }
 }

@@ -173,7 +173,7 @@ public class TeamInvitationTests
 
         var action = () => invitation.Accept(Guid.NewGuid(), acceptedAt);
 
-        action.Should().Throw<DomainException>()
+        action.Should().Throw<DomainRuleException>()
             .Which.Error.Should().Be(DomainError.InvitationExpired);
 
         Snapshot(invitation).Should().Be(before);
@@ -189,7 +189,7 @@ public class TeamInvitationTests
         var action = () =>
             invitation.Accept(Guid.NewGuid(), CreatedAt.AddHours(2));
 
-        action.Should().Throw<DomainException>()
+        action.Should().Throw<DomainRuleException>()
             .Which.Error.Should().Be(DomainError.InvitationAlreadyAccepted);
 
         Snapshot(invitation).Should().Be(before);
@@ -205,7 +205,7 @@ public class TeamInvitationTests
         var action = () =>
             invitation.Accept(Guid.NewGuid(), CreatedAt.AddHours(2));
 
-        action.Should().Throw<DomainException>()
+        action.Should().Throw<DomainRuleException>()
             .Which.Error.Should().Be(DomainError.InvitationRevoked);
 
         Snapshot(invitation).Should().Be(before);
@@ -261,7 +261,7 @@ public class TeamInvitationTests
 
         var action = () => invitation.Revoke(CreatedAt.AddHours(2));
 
-        action.Should().Throw<DomainException>()
+        action.Should().Throw<DomainRuleException>()
             .Which.Error.Should().Be(DomainError.InvitationAlreadyAccepted);
 
         Snapshot(invitation).Should().Be(before);
@@ -311,9 +311,9 @@ public class TeamInvitationTests
         invitation.Accept(Guid.NewGuid(), CreatedAt);
         var before = Snapshot(invitation);
 
-        Action action = () => invitation.Revoke(ExpiresAt.AddDays(1));
+        var action = () => invitation.Revoke(ExpiresAt.AddDays(1));
 
-        action.Should().Throw<DomainException>()
+        action.Should().Throw<DomainRuleException>()
             .Which.Error.Should().Be(DomainError.InvitationAlreadyAccepted);
         Snapshot(invitation).Should().Be(before);
     }
@@ -327,9 +327,9 @@ public class TeamInvitationTests
         var before = Snapshot(invitation);
 
         // Повторное принятие с проверкой текущего участия обрабатывает Application.
-        Action action = () => invitation.Accept(userId, CreatedAt.AddHours(1));
+        var action = () => invitation.Accept(userId, CreatedAt.AddHours(1));
 
-        action.Should().Throw<DomainException>()
+        action.Should().Throw<DomainRuleException>()
             .Which.Error.Should().Be(DomainError.InvitationAlreadyAccepted);
         Snapshot(invitation).Should().Be(before);
     }

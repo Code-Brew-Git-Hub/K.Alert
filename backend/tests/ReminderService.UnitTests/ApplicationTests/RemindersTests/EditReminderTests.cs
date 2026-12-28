@@ -5,6 +5,7 @@ using ReminderService.Application.Reminders;
 using ReminderService.Application.Teams;
 using ReminderService.Domain.Entities;
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Scheduling;
 
 namespace ReminderService.UnitTests.ApplicationTests.RemindersTests;
 
@@ -14,9 +15,9 @@ public class EditReminderTests
     private static readonly DateTimeOffset Now = CreatedAt.AddDays(2);
     private readonly Guid teamId = Guid.NewGuid();
     private readonly Guid userId = Guid.NewGuid();
-    private Storage storage = null!;
     private UpdateReminderContent content = null!;
     private ChangeReminderSchedule schedule = null!;
+    private Storage storage = null!;
 
     [SetUp]
     public void SetUp()
@@ -66,7 +67,9 @@ public class EditReminderTests
     {
         var before = ReminderDetails.From(storage.Saved!);
         var result = await content.ExecuteAsync(ContentCommand() with
-        { Title = new OptionalField<string>(" " + before.Title + " ") }, userId);
+        {
+            Title = new OptionalField<string>(" " + before.Title + " ")
+        }, userId);
         Assert.That(result, Is.EqualTo(before));
     }
 
@@ -88,7 +91,8 @@ public class EditReminderTests
             _ => ContentCommand() with { Version = 0 }
         };
         var before = ReminderDetails.From(storage.Saved!);
-        var error = Assert.ThrowsAsync<ApplicationValidationException>(async () => await content.ExecuteAsync(command, userId));
+        var error = Assert.ThrowsAsync<ApplicationValidationException>(async () =>
+            await content.ExecuteAsync(command, userId));
         var field = invalid switch { "missingFields" or "nullTitle" => "title", "nullText" => "text", _ => invalid };
         Assert.That(error!.Errors.ContainsKey(field), Is.True);
         Assert.That(ReminderDetails.From(storage.Saved!), Is.EqualTo(before));
@@ -106,9 +110,11 @@ public class EditReminderTests
         Assert.Multiple(() =>
         {
             Assert.That(result.StartLocalDate, Is.EqualTo(new DateOnly(2026, 12, 7)));
-            Assert.That(result.Status, Is.EqualTo(status == ReminderStatus.Paused ? ReminderStatus.Paused : ReminderStatus.Active));
+            Assert.That(result.Status,
+                Is.EqualTo(status == ReminderStatus.Paused ? ReminderStatus.Paused : ReminderStatus.Active));
             Assert.That(result.NextOccurrenceAt, Is.EqualTo(status == ReminderStatus.Paused
-                ? null : new DateTimeOffset(2026, 12, 7, 4, 0, 0, TimeSpan.Zero)));
+                ? null
+                : new DateTimeOffset(2026, 12, 7, 4, 0, 0, TimeSpan.Zero)));
             Assert.That(result.Title, Is.EqualTo(before.Title));
             Assert.That(result.Text, Is.EqualTo(before.Text));
             Assert.That(result.CreatedByUserId, Is.EqualTo(before.CreatedByUserId));
@@ -139,7 +145,8 @@ public class EditReminderTests
         storage.Saved = Reminder(status);
         storage.HasActiveChannel = false;
         var before = ReminderDetails.From(storage.Saved);
-        var error = Assert.ThrowsAsync<ApplicationErrorException>(() => schedule.ExecuteAsync(ScheduleCommand(), userId));
+        var error =
+            Assert.ThrowsAsync<ApplicationErrorException>(() => schedule.ExecuteAsync(ScheduleCommand(), userId));
         Assert.That(error!.Error, Is.EqualTo(ApplicationError.NoActiveChannels));
         Assert.That(ReminderDetails.From(storage.Saved), Is.EqualTo(before));
     }
@@ -154,7 +161,9 @@ public class EditReminderTests
         var command = field switch
         {
             "startLocalDate" => ScheduleCommand() with
-            { StartLocalDate = new DateOnly(2026, 12, 6), LocalTime = new TimeOnly(15, 0) },
+            {
+                StartLocalDate = new DateOnly(2026, 12, 6), LocalTime = new TimeOnly(15, 0)
+            },
             "timeZoneId" => ScheduleCommand() with { TimeZoneId = "Invalid/Zone" },
             "repeatUnit" => ScheduleCommand() with { RepeatUnit = (RepeatUnit)999 },
             "repeatInterval" => ScheduleCommand() with { RepeatUnit = RepeatUnit.Day, RepeatInterval = 0 },
@@ -173,9 +182,13 @@ public class EditReminderTests
         var reminder = storage.Saved!;
         var error = Assert.ThrowsAsync<ApplicationErrorException>(() => editingContent
             ? (Task)content.ExecuteAsync(ContentCommand() with
-            { Title = new OptionalField<string>(reminder.Title), Version = reminder.Version + 1 }, userId)
+            {
+                Title = new OptionalField<string>(reminder.Title), Version = reminder.Version + 1
+            }, userId)
             : schedule.ExecuteAsync(ScheduleCommand() with
-            { StartLocalDate = reminder.StartLocalDate, Version = reminder.Version + 1 }, userId));
+            {
+                StartLocalDate = reminder.StartLocalDate, Version = reminder.Version + 1
+            }, userId));
         Assert.That(error!.Error, Is.EqualTo(ApplicationError.VersionConflict));
         Assert.That(storage.ChannelChecked, Is.False);
     }
@@ -191,16 +204,22 @@ public class EditReminderTests
         var contentCommand = ContentCommand();
         var scheduleCommand = ScheduleCommand();
         if (reason == "missing")
+        {
             storage.Saved = null;
+        }
         else if (reason == "deleted")
+        {
             storage.Saved!.Delete(Now);
+        }
         else
         {
             contentCommand = contentCommand with { TeamId = Guid.NewGuid() };
             scheduleCommand = scheduleCommand with { TeamId = contentCommand.TeamId };
         }
+
         var error = Assert.ThrowsAsync<ApplicationErrorException>(() => editingContent
-            ? (Task)content.ExecuteAsync(contentCommand, userId) : schedule.ExecuteAsync(scheduleCommand, userId));
+            ? (Task)content.ExecuteAsync(contentCommand, userId)
+            : schedule.ExecuteAsync(scheduleCommand, userId));
         Assert.That(error!.Error, Is.EqualTo(ApplicationError.ReminderNotFound));
     }
 
@@ -231,27 +250,34 @@ public class EditReminderTests
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        Assert.Throws<OperationCanceledException>(() =>
-        {
-            _ = Execute(editingContent, cancellation.Token);
-        });
+        Assert.Throws<OperationCanceledException>(() => { _ = Execute(editingContent, cancellation.Token); });
         Assert.That(storage.TransactionCount, Is.Zero);
     }
 
-    private Task<ReminderDetails> Execute(bool editingContent, CancellationToken token = default) => editingContent
-        ? content.ExecuteAsync(ContentCommand(), userId, token)
-        : schedule.ExecuteAsync(ScheduleCommand(), userId, token);
+    private Task<ReminderDetails> Execute(bool editingContent, CancellationToken token = default)
+    {
+        return editingContent
+            ? content.ExecuteAsync(ContentCommand(), userId, token)
+            : schedule.ExecuteAsync(ScheduleCommand(), userId, token);
+    }
 
-    private UpdateReminderContentCommand ContentCommand() => new(teamId, storage.Saved!.Id, storage.Saved.Version,
-        Title: new OptionalField<string>(" Новое название "));
+    private UpdateReminderContentCommand ContentCommand()
+    {
+        return new UpdateReminderContentCommand(teamId, storage.Saved!.Id, storage.Saved.Version,
+            new OptionalField<string>(" Новое название "));
+    }
 
-    private ChangeReminderScheduleCommand ScheduleCommand() => new(teamId, storage.Saved!.Id, storage.Saved.Version,
-        new DateOnly(2026, 12, 7), new TimeOnly(9, 0), "Asia/Yekaterinburg", RepeatUnit.None, null, null);
+    private ChangeReminderScheduleCommand ScheduleCommand()
+    {
+        return new ChangeReminderScheduleCommand(teamId, storage.Saved!.Id, storage.Saved.Version,
+            new DateOnly(2026, 12, 7), new TimeOnly(9, 0), "Asia/Yekaterinburg", RepeatUnit.None, null, null);
+    }
 
     private Reminder Reminder(ReminderStatus status = ReminderStatus.Active)
     {
-        var reminder = new Reminder(Guid.NewGuid(), teamId, "Название", "Текст", new DateOnly(2026, 12, 5),
-            new TimeOnly(9, 0), "Asia/Yekaterinburg", RepeatUnit.None, null, null, Guid.NewGuid(), CreatedAt);
+        var reminder = new Reminder(Guid.NewGuid(), teamId, "Название", "Текст",
+            new ReminderSchedule(new DateOnly(2026, 12, 5), new TimeOnly(9, 0), "Asia/Yekaterinburg", RepeatUnit.None,
+                null, null), Guid.NewGuid(), CreatedAt);
         if (status == ReminderStatus.Paused)
             reminder.Pause(CreatedAt);
         if (status == ReminderStatus.Completed)
@@ -261,22 +287,19 @@ public class EditReminderTests
 
     private sealed class Clock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => Now;
+        public override DateTimeOffset GetUtcNow()
+        {
+            return Now;
+        }
     }
 
     private sealed class Storage : IReminderRepository, IDeliveryChannelRepository,
         ITeamRepository, ITeamMemberRepository, ITransactionRunner
     {
-        public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-        public Task<int> CountOwnersAsync(Guid teamId, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-        public Task RemoveAsync(TeamMember member, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-
-        public Task AddAsync(Team entity, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken) => throw new NotSupportedException();
+        private Guid lockedTeam;
+        private bool teamLocked;
+        private bool transactionActive;
+        private Reminder? working;
 
         public Reminder? Saved { get; set; }
         public bool IsMember { get; set; } = true;
@@ -285,10 +308,88 @@ public class EditReminderTests
         public bool ReminderRead { get; private set; }
         public int TransactionCount { get; private set; }
         public Exception? CommitFailure { get; set; }
-        private bool transactionActive;
-        private bool teamLocked;
-        private Guid lockedTeam;
-        private Reminder? working;
+
+        public Task<bool> HasActiveAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            Assert.That(transactionActive && teamLocked && ReminderRead, Is.True);
+            Assert.That(teamId, Is.EqualTo(lockedTeam));
+            ChannelChecked = true;
+            return Task.FromResult(HasActiveChannel);
+        }
+
+        Task<DeliveryChannel?> IDeliveryChannelRepository.GetForTeamUpdateAsync(
+            Guid teamId, Guid channelId, CancellationToken cancellationToken, bool includeDeleted)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<DeliveryChannel>> ListActiveAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<Reminder?> GetForTeamUpdateAsync(Guid teamId, Guid reminderId, CancellationToken cancellationToken,
+            bool includeDeleted)
+        {
+            Assert.That(transactionActive && teamLocked && IsMember, Is.True);
+            Assert.That(teamId, Is.EqualTo(lockedTeam));
+            ReminderRead = true;
+            return Task.FromResult(working?.TeamId == teamId && working.Id == reminderId
+                                                             && (includeDeleted ||
+                                                                 working.Status != ReminderStatus.Deleted)
+                ? working
+                : null);
+        }
+
+        public Task AddAsync(Reminder reminder, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<Reminder?> GetNextDueForUpdateAsync(DateTimeOffset dueAt, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<int> CountOwnersAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task RemoveAsync(TeamMember member, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<bool> IsMemberAsync(Guid id, Guid userId, CancellationToken cancellationToken)
+        {
+            Assert.That(teamLocked, Is.True);
+            Assert.That(id, Is.EqualTo(lockedTeam));
+            return Task.FromResult(IsMember);
+        }
+
+        public Task AddAsync(Team entity, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<bool> LockAsync(Guid id, CancellationToken cancellationToken)
+        {
+            Assert.That(transactionActive, Is.True);
+            teamLocked = true;
+            lockedTeam = id;
+            return Task.FromResult(true);
+        }
 
         public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
         {
@@ -313,51 +414,11 @@ public class EditReminderTests
             }
         }
 
-        public Task<bool> LockAsync(Guid id, CancellationToken cancellationToken)
-        {
-            Assert.That(transactionActive, Is.True);
-            teamLocked = true;
-            lockedTeam = id;
-            return Task.FromResult(true);
-        }
-
-        public Task<bool> IsMemberAsync(Guid id, Guid userId, CancellationToken cancellationToken)
-        {
-            Assert.That(teamLocked, Is.True);
-            Assert.That(id, Is.EqualTo(lockedTeam));
-            return Task.FromResult(IsMember);
-        }
-
-        public Task<Reminder?> GetForTeamUpdateAsync(Guid teamId, Guid reminderId, CancellationToken cancellationToken, bool includeDeleted)
-        {
-            Assert.That(transactionActive && teamLocked && IsMember, Is.True);
-            Assert.That(teamId, Is.EqualTo(lockedTeam));
-            ReminderRead = true;
-            return Task.FromResult(working?.TeamId == teamId && working.Id == reminderId
-                && (includeDeleted || working.Status != ReminderStatus.Deleted) ? working : null);
-        }
-
-        public Task<bool> HasActiveAsync(Guid teamId, CancellationToken cancellationToken)
-        {
-            Assert.That(transactionActive && teamLocked && ReminderRead, Is.True);
-            Assert.That(teamId, Is.EqualTo(lockedTeam));
-            ChannelChecked = true;
-            return Task.FromResult(HasActiveChannel);
-        }
-
-        public Task AddAsync(Reminder reminder, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<Reminder?> GetNextDueForUpdateAsync(DateTimeOffset dueAt, CancellationToken cancellationToken) => throw new NotSupportedException();
-        Task<DeliveryChannel?> IDeliveryChannelRepository.GetForTeamUpdateAsync(
-            Guid teamId, Guid channelId, CancellationToken cancellationToken, bool includeDeleted) =>
-            throw new NotSupportedException();
-
-        public Task<IReadOnlyList<DeliveryChannel>> ListActiveAsync(Guid teamId, CancellationToken cancellationToken) => throw new NotSupportedException();
-
         private static Reminder Copy(Reminder source)
         {
             var copy = new Reminder(source.Id, source.TeamId, source.Title, source.Text,
-                source.StartLocalDate, source.LocalTime, source.TimeZoneId, source.RepeatUnit,
-                source.RepeatInterval, source.EndLocalDate, source.CreatedByUserId, source.CreatedAt);
+                new ReminderSchedule(source.StartLocalDate, source.LocalTime, source.TimeZoneId, source.RepeatUnit,
+                    source.RepeatInterval, source.EndLocalDate), source.CreatedByUserId, source.CreatedAt);
             foreach (var property in typeof(Reminder).GetProperties().Where(x => x.CanWrite))
                 property.SetValue(copy, property.GetValue(source));
             return copy;

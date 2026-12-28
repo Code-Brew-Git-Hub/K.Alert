@@ -18,14 +18,14 @@ public class InvitationScenariosTests
     private static readonly string Secret = new('A', 43);
     private readonly Guid ownerId = Guid.NewGuid();
     private readonly Guid userId = Guid.NewGuid();
-    private Storage storage = null!;
-    private Tokens tokens = null!;
+    private AcceptInvitation accept = null!;
     private Clock clock = null!;
     private CreateInvitation create = null!;
     private ListInvitations list = null!;
     private PreviewInvitation preview = null!;
     private RevokeInvitation revoke = null!;
-    private AcceptInvitation accept = null!;
+    private Storage storage = null!;
+    private Tokens tokens = null!;
 
     [SetUp]
     public void SetUp()
@@ -35,7 +35,8 @@ public class InvitationScenariosTests
         tokens = new Tokens();
         clock = new Clock();
         var access = new TeamAccessService(storage, storage);
-        create = new CreateInvitation(storage, tokens, access, storage, clock, new InvitationLinkOptions(new Uri("https://example.com/app/")));
+        create = new CreateInvitation(storage, tokens, access, storage, clock,
+            new InvitationLinkOptions(new Uri("https://example.com/app/")));
         list = new ListInvitations(storage, access, storage, clock);
         preview = new PreviewInvitation(storage, tokens, clock);
         revoke = new RevokeInvitation(storage, access, storage, clock);
@@ -65,7 +66,7 @@ public class InvitationScenariosTests
         accepted.Accept(userId, Now);
         var revoked = Seed(token: new string('g', 43));
         revoked.Revoke(Now);
-        var expired = Seed(createdAt: Now.AddDays(-8), token: new string('w', 43));
+        var expired = Seed(Now.AddDays(-8), new string('w', 43));
         var result = await list.ExecuteAsync(storage.Team.Id, ownerId);
         Assert.That(result.Single(x => x.Id == active.Id).Status, Is.EqualTo(InvitationStatus.Active));
         Assert.That(result.Single(x => x.Id == accepted.Id).Status, Is.EqualTo(InvitationStatus.Accepted));
@@ -97,6 +98,7 @@ public class InvitationScenariosTests
                 clock.Now = invitation.ExpiresAt;
                 break;
         }
+
         var result = await preview.ExecuteAsync(Secret);
         Assert.That(result.TeamName, Is.EqualTo(storage.Team.Name));
         Assert.That(result.ExpiresAt, Is.EqualTo(invitation.ExpiresAt));
@@ -168,7 +170,8 @@ public class InvitationScenariosTests
             clock.Now = invitation.ExpiresAt;
         else
             invitation.Revoke(Now);
-        AssertDomainError(() => accept.ExecuteAsync(Secret, userId), expired ? DomainError.InvitationExpired : DomainError.InvitationRevoked);
+        AssertDomainError(() => accept.ExecuteAsync(Secret, userId),
+            expired ? DomainError.InvitationExpired : DomainError.InvitationRevoked);
         Assert.That(storage.Members, Has.Count.EqualTo(1));
     }
 
@@ -193,7 +196,7 @@ public class InvitationScenariosTests
     [Test]
     public async Task Revoke_Expired_IsSuccessfulWithoutChanges()
     {
-        var invitation = Seed(createdAt: Now.AddDays(-8));
+        var invitation = Seed(Now.AddDays(-8));
         await revoke.ExecuteAsync(storage.Team.Id, invitation.Id, ownerId);
         Assert.That(storage.Invitations.Single().RevokedAt, Is.Null);
     }
@@ -203,7 +206,8 @@ public class InvitationScenariosTests
     {
         var invitation = Seed();
         await accept.ExecuteAsync(Secret, userId);
-        AssertDomainError(() => revoke.ExecuteAsync(storage.Team.Id, invitation.Id, ownerId), DomainError.InvitationAlreadyAccepted);
+        AssertDomainError(() => revoke.ExecuteAsync(storage.Team.Id, invitation.Id, ownerId),
+            DomainError.InvitationAlreadyAccepted);
         Assert.That(storage.Members.Any(x => x.UserId == userId), Is.True);
     }
 
@@ -260,7 +264,8 @@ public class InvitationScenariosTests
     {
         var invitation = new TeamInvitation(Guid.NewGuid(), Guid.NewGuid(), tokens.HashToken(Secret), ownerId, Now);
         storage.Invitations.Add(invitation);
-        var error = Assert.ThrowsAsync<ApplicationErrorException>(() => revoke.ExecuteAsync(storage.Team.Id, invitation.Id, ownerId));
+        var error = Assert.ThrowsAsync<ApplicationErrorException>(() =>
+            revoke.ExecuteAsync(storage.Team.Id, invitation.Id, ownerId));
         Assert.That(error!.Error, Is.EqualTo(ApplicationError.InvitationNotFound));
     }
 
@@ -272,7 +277,8 @@ public class InvitationScenariosTests
         var invitation = action == "create" ? null : Seed();
         storage.CommitFailure = new InvalidOperationException("Commit failed");
         var error = Assert.ThrowsAsync<InvalidOperationException>(() => action == "accept"
-            ? accept.ExecuteAsync(Secret, userId) : InvokeOwner(action, invitation?.Id ?? Guid.NewGuid()));
+            ? accept.ExecuteAsync(Secret, userId)
+            : InvokeOwner(action, invitation?.Id ?? Guid.NewGuid()));
         Assert.That(error, Is.SameAs(storage.CommitFailure));
         Assert.That(storage.Invitations.Count, Is.EqualTo(action == "create" ? 0 : 1));
         Assert.That(storage.Members, Has.Count.EqualTo(1));
@@ -310,41 +316,58 @@ public class InvitationScenariosTests
         Assert.That(storage.TransactionCount, Is.Zero);
     }
 
-    private Task InvokeOwner(string action, Guid invitationId, CancellationToken token = default) => action switch
+    private Task InvokeOwner(string action, Guid invitationId, CancellationToken token = default)
     {
-        "create" => create.ExecuteAsync(storage.Team.Id, ownerId, token),
-        "list" => list.ExecuteAsync(storage.Team.Id, ownerId, token),
-        "revoke" => revoke.ExecuteAsync(storage.Team.Id, invitationId, ownerId, token),
-        _ => throw new ArgumentOutOfRangeException(nameof(action))
-    };
+        return action switch
+        {
+            "create" => create.ExecuteAsync(storage.Team.Id, ownerId, token),
+            "list" => list.ExecuteAsync(storage.Team.Id, ownerId, token),
+            "revoke" => revoke.ExecuteAsync(storage.Team.Id, invitationId, ownerId, token),
+            _ => throw new ArgumentOutOfRangeException(nameof(action))
+        };
+    }
 
     private static void AssertDomainError(Func<Task> action, DomainError expected)
     {
-        var error = Assert.ThrowsAsync<DomainException>(async () => await action());
+        var error = Assert.ThrowsAsync<DomainRuleException>(async () => await action());
         Assert.That(error!.Error, Is.EqualTo(expected));
     }
 
     private TeamInvitation Seed(DateTimeOffset? createdAt = null, string? token = null)
     {
-        var invitation = new TeamInvitation(Guid.NewGuid(), storage.Team.Id, tokens.HashToken(token ?? Secret), ownerId, createdAt ?? Now);
+        var invitation = new TeamInvitation(Guid.NewGuid(), storage.Team.Id, tokens.HashToken(token ?? Secret), ownerId,
+            createdAt ?? Now);
         storage.Invitations.Add(invitation);
         return invitation;
     }
 
     private sealed class Tokens : ISecretTokenService
     {
-        public string GenerateToken() => Secret;
-        public string HashToken(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+        public string GenerateToken()
+        {
+            return Secret;
+        }
+
+        public string HashToken(string token)
+        {
+            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+        }
     }
 
     private sealed class Clock : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = InvitationScenariosTests.Now;
-        public override DateTimeOffset GetUtcNow() => Now;
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            return Now;
+        }
     }
 
     private sealed class Storage : IInvitationRepository, ITeamRepository, ITeamMemberRepository, ITransactionRunner
     {
+        private bool teamLocked;
+        private List<TeamMember>? workingMembers;
         public Team Team { get; } = new(Guid.NewGuid(), "Команда", Now.AddDays(-30));
         public List<TeamInvitation> Invitations { get; private set; } = [];
         public List<TeamMember> Members { get; private set; } = [];
@@ -353,8 +376,79 @@ public class InvitationScenariosTests
         public bool FailMemberAdd { get; set; }
         public Action? OnTeamLock { get; set; }
         public List<TeamInvitation>? WorkingInvitations { get; private set; }
-        private List<TeamMember>? workingMembers;
-        private bool teamLocked;
+
+        public Task AddAsync(TeamInvitation invitation, CancellationToken cancellationToken)
+        {
+            Assert.That(teamLocked, Is.True);
+            WorkingInvitations!.Add(invitation);
+            return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<TeamInvitation>> ListForTeamAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            Assert.That(teamLocked, Is.True);
+            IReadOnlyList<TeamInvitation> result = WorkingInvitations!.Where(x => x.TeamId == teamId).Select(Copy)
+                .ToArray();
+            return Task.FromResult(result);
+        }
+
+        public Task<InvitationWithTeam?> FindByTokenHashAsync(string tokenHash, CancellationToken cancellationToken)
+        {
+            var found = (WorkingInvitations ?? Invitations).SingleOrDefault(x =>
+                x.TokenHash == tokenHash && x.TeamId == Team.Id);
+            return Task.FromResult(found is null ? null : new InvitationWithTeam(Copy(found), Team));
+        }
+
+        public Task<InvitationWithTeam?> GetForTeamUpdateAsync(Guid teamId, Guid invitationId,
+            CancellationToken cancellationToken)
+        {
+            Assert.That(teamLocked, Is.True);
+            var found = WorkingInvitations!.SingleOrDefault(x => x.Id == invitationId && x.TeamId == teamId);
+            return Task.FromResult(found is null ? null : new InvitationWithTeam(found, Team));
+        }
+
+        public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
+        {
+            Assert.That(teamLocked, Is.True);
+            return Task.FromResult(workingMembers!.SingleOrDefault(x => x.TeamId == teamId && x.UserId == userId));
+        }
+
+        public async Task<bool> IsMemberAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
+        {
+            return await GetAsync(teamId, userId, cancellationToken) is not null;
+        }
+
+        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken)
+        {
+            Assert.That(teamLocked, Is.True);
+            if (FailMemberAdd)
+                throw new InvalidOperationException("Membership failed");
+            workingMembers!.Add(entity);
+            return Task.CompletedTask;
+        }
+
+        public Task<int> CountOwnersAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task RemoveAsync(TeamMember member, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<bool> LockAsync(Guid id, CancellationToken cancellationToken)
+        {
+            Assert.That(WorkingInvitations, Is.Not.Null);
+            OnTeamLock?.Invoke();
+            teamLocked = id == Team.Id;
+            return Task.FromResult(teamLocked);
+        }
+
+        public Task AddAsync(Team entity, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
 
         public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
         {
@@ -380,66 +474,10 @@ public class InvitationScenariosTests
             }
         }
 
-        public Task<bool> LockAsync(Guid id, CancellationToken cancellationToken)
-        {
-            Assert.That(WorkingInvitations, Is.Not.Null);
-            OnTeamLock?.Invoke();
-            teamLocked = id == Team.Id;
-            return Task.FromResult(teamLocked);
-        }
-
-        public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
-        {
-            Assert.That(teamLocked, Is.True);
-            return Task.FromResult(workingMembers!.SingleOrDefault(x => x.TeamId == teamId && x.UserId == userId));
-        }
-
-        public async Task<bool> IsMemberAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
-            => await GetAsync(teamId, userId, cancellationToken) is not null;
-
-        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken)
-        {
-            Assert.That(teamLocked, Is.True);
-            if (FailMemberAdd)
-                throw new InvalidOperationException("Membership failed");
-            workingMembers!.Add(entity);
-            return Task.CompletedTask;
-        }
-
-        public Task AddAsync(TeamInvitation invitation, CancellationToken cancellationToken)
-        {
-            Assert.That(teamLocked, Is.True);
-            WorkingInvitations!.Add(invitation);
-            return Task.CompletedTask;
-        }
-
-        public Task<IReadOnlyList<TeamInvitation>> ListForTeamAsync(Guid teamId, CancellationToken cancellationToken)
-        {
-            Assert.That(teamLocked, Is.True);
-            IReadOnlyList<TeamInvitation> result = WorkingInvitations!.Where(x => x.TeamId == teamId).Select(Copy).ToArray();
-            return Task.FromResult(result);
-        }
-
-        public Task<InvitationWithTeam?> FindByTokenHashAsync(string tokenHash, CancellationToken cancellationToken)
-        {
-            var found = (WorkingInvitations ?? Invitations).SingleOrDefault(x => x.TokenHash == tokenHash && x.TeamId == Team.Id);
-            return Task.FromResult(found is null ? null : new InvitationWithTeam(Copy(found), Team));
-        }
-
-        public Task<InvitationWithTeam?> GetForTeamUpdateAsync(Guid teamId, Guid invitationId, CancellationToken cancellationToken)
-        {
-            Assert.That(teamLocked, Is.True);
-            var found = WorkingInvitations!.SingleOrDefault(x => x.Id == invitationId && x.TeamId == teamId);
-            return Task.FromResult(found is null ? null : new InvitationWithTeam(found, Team));
-        }
-
-        public Task AddAsync(Team entity, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<int> CountOwnersAsync(Guid teamId, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task RemoveAsync(TeamMember member, CancellationToken cancellationToken) => throw new NotSupportedException();
-
         private static TeamInvitation Copy(TeamInvitation source)
         {
-            var copy = new TeamInvitation(source.Id, source.TeamId, source.TokenHash, source.CreatedByUserId, source.CreatedAt);
+            var copy = new TeamInvitation(source.Id, source.TeamId, source.TokenHash, source.CreatedByUserId,
+                source.CreatedAt);
             foreach (var property in typeof(TeamInvitation).GetProperties().Where(x => x.CanWrite))
                 property.SetValue(copy, property.GetValue(source));
             return copy;

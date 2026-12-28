@@ -24,7 +24,8 @@ public sealed class CancelBlockedDelivery(
         {
             await teamAccess.RequireMemberAsync(teamId, currentUserId, token);
             var entry = await deliveries.GetForTeamUpdateAsync(teamId, deliveryId, token)
-                ?? throw new ApplicationErrorException(ApplicationError.DeliveryNotFound, "Доставка не найдена.");
+                        ?? throw new ApplicationErrorException(ApplicationError.DeliveryNotFound,
+                            "Доставка не найдена.");
             token.ThrowIfCancellationRequested();
             entry.Delivery.Cancel(timeProvider.GetUtcNow());
             return DeliveryDetails.From(entry.Delivery, entry.ChannelName);

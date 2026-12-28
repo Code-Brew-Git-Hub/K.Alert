@@ -5,6 +5,8 @@ namespace ReminderService.Domain.Entities;
 
 public class TelegramChatConnectionRequest
 {
+    private static readonly TimeSpan RequestLifetime = TimeSpan.FromMinutes(15);
+
     public TelegramChatConnectionRequest(
         Guid id,
         Guid teamId,
@@ -12,16 +14,12 @@ public class TelegramChatConnectionRequest
         string tokenHash,
         DateTimeOffset createdAt)
     {
-        ValidateId(id, nameof(id));
-        ValidateId(teamId, nameof(teamId));
-        ValidateId(createdByUserId, nameof(createdByUserId));
+        DomainValidator.ValidateId(id);
+        DomainValidator.ValidateId(teamId);
+        DomainValidator.ValidateId(createdByUserId);
+        DomainValidator.ValidateTokenHash(tokenHash);
 
-        if (string.IsNullOrWhiteSpace(tokenHash))
-            throw new ArgumentException(
-                "Хеш токена не должен быть пустым.",
-                nameof(tokenHash));
-
-        var expiresAt = createdAt.AddMinutes(15);
+        var expiresAt = createdAt.Add(RequestLifetime);
 
         Id = id;
         TeamId = teamId;
@@ -50,18 +48,8 @@ public class TelegramChatConnectionRequest
         string chatTitle,
         DateTimeOffset now)
     {
-        if (chatId >= 0)
-            throw new ArgumentOutOfRangeException(
-                nameof(chatId),
-                chatId,
-                "Идентификатор Telegram-группы должен быть отрицательным.");
-
-        if (string.IsNullOrWhiteSpace(chatTitle))
-            throw new ArgumentException(
-                "Название Telegram-группы не должно быть пустым.",
-                nameof(chatTitle));
-
-        ValidateActionTime(now, nameof(now));
+        ValidateChatDetails(chatId, chatTitle);
+        DomainValidator.ValidateActionTime(now, CreatedAt);
 
         // Вебхук может доставляться повторно.
         // Первый выбор сохраняется и больше не заменяется.
@@ -77,43 +65,49 @@ public class TelegramChatConnectionRequest
     // Сохраняет подтверждённый результат тестовой отправки. Срок ссылки проверяется до её начала.
     public void Complete(Guid channelId, DateTimeOffset completedAt)
     {
-        ValidateId(channelId, nameof(channelId));
-        ValidateActionTime(completedAt, nameof(completedAt));
+        DomainValidator.ValidateId(channelId);
+        DomainValidator.ValidateActionTime(completedAt, CreatedAt);
 
         if (CompletedAt.HasValue)
         {
-            if (ChannelId != channelId)
-                throw new DomainException(
-                    DomainError.ConnectionRequestAlreadyCompleted,
-                    "Запрос уже завершён с другим каналом.");
+            ValidateRepeatedCompletion(channelId);
 
             return;
         }
 
-        if (!ChatId.HasValue)
-            throw new DomainException(
-                DomainError.ChatNotSelected,
-                "Перед завершением подключения необходимо выбрать группу.");
+        ValidateChatSelected();
 
         CompletedAt = completedAt;
         ChannelId = channelId;
     }
 
-    private void ValidateActionTime(
-        DateTimeOffset value,
-        string parameterName)
+    private static void ValidateChatDetails(long chatId, string chatTitle)
     {
-        if (value < CreatedAt)
+        if (chatId >= 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(chatId),
+                chatId,
+                "Идентификатор Telegram-группы должен быть отрицательным.");
+
+        if (string.IsNullOrWhiteSpace(chatTitle))
             throw new ArgumentException(
-                "Дата действия не может быть раньше даты создания.",
-                parameterName);
+                "Название Telegram-группы не должно быть пустым.",
+                nameof(chatTitle));
     }
 
-    private static void ValidateId(Guid value, string parameterName)
+    private void ValidateRepeatedCompletion(Guid channelId)
     {
-        if (value == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор не должен быть пустым.",
-                parameterName);
+        if (ChannelId != channelId)
+            throw new DomainRuleException(
+                DomainError.ConnectionRequestAlreadyCompleted,
+                "Запрос уже завершён с другим каналом.");
+    }
+
+    private void ValidateChatSelected()
+    {
+        if (!ChatId.HasValue)
+            throw new DomainRuleException(
+                DomainError.ChatNotSelected,
+                "Перед завершением подключения необходимо выбрать группу.");
     }
 }

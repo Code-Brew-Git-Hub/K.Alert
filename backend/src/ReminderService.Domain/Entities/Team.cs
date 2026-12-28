@@ -1,18 +1,19 @@
+using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
+
 namespace ReminderService.Domain.Entities;
 
 public class Team
 {
+    private const int MaxNameLength = 100;
+
     public Team(Guid id, string name, DateTimeOffset createdAt)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор команды не должен быть пустым.",
-                nameof(id));
-
-        ValidateName(name);
+        DomainValidator.ValidateId(id, "Идентификатор команды");
+        var normalizedName = ValidateAndNormalizeName(name);
 
         Id = id;
-        Name = name.Trim();
+        Name = normalizedName;
         CreatedAt = createdAt;
     }
 
@@ -22,21 +23,23 @@ public class Team
 
     public void Rename(string name)
     {
-        ValidateName(name);
-
-        Name = name.Trim();
+        Name = ValidateAndNormalizeName(name);
     }
 
-    private static void ValidateName(string name)
+    private static string ValidateAndNormalizeName(string name)
     {
         if (string.IsNullOrWhiteSpace(name))
-            throw new ArgumentException(
-                "Название команды не должно быть пустым.",
-                nameof(name));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidName,
+                "Название команды не должно быть пустым.");
 
-        if (name.Trim().Length > 100)
-            throw new ArgumentException(
-                "Название команды не должно быть длиннее 100 символов.",
-                nameof(name));
+        var normalizedName = name.Trim();
+
+        if (normalizedName.Length > MaxNameLength)
+            throw new DomainValidationException(
+                DomainValidationError.InvalidName,
+                $"Название команды не должно быть длиннее {MaxNameLength} символов.");
+
+        return normalizedName;
     }
 }

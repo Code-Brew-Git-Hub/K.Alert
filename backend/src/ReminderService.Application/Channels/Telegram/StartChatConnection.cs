@@ -6,9 +6,12 @@ using ReminderService.Domain.Entities;
 namespace ReminderService.Application.Channels.Telegram;
 
 public sealed class StartChatConnection(
-    ITelegramChatConnectionRepository requests, TeamAccessService teamAccess,
-    ITransactionRunner transactions, ISecretTokenService tokens,
-    TelegramConnectionOptions options, TimeProvider timeProvider)
+    ITelegramChatConnectionRepository requests,
+    TeamAccessService teamAccess,
+    ITransactionRunner transactions,
+    ISecretTokenService tokens,
+    TelegramConnectionOptions options,
+    TimeProvider timeProvider)
 {
     public Task<StartedChatConnection> ExecuteAsync(
         Guid teamId, Guid currentUserId, CancellationToken cancellationToken = default)

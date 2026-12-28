@@ -6,14 +6,15 @@ using ReminderService.Infrastructure.Persistence.Configurations;
 
 namespace ReminderService.Infrastructure.Persistence.Channels;
 
-internal sealed class TelegramChannelConnectionStore(ReminderServiceDbContext dbContext) : ITelegramChannelConnectionStore
+internal sealed class TelegramChannelConnectionStore(ReminderServiceDbContext dbContext)
+    : ITelegramChannelConnectionStore
 {
     public Task<DeliveryChannel?> FindConnectedAsync(Guid teamId, long chatId, CancellationToken cancellationToken)
     {
         dbContext.RequireTransaction();
         return dbContext.DeliveryChannels.SingleOrDefaultAsync(channel =>
-            channel.TeamId == teamId && channel.Type == ChannelType.Telegram && channel.DeletedAt == null
-            && EF.Property<long?>(channel, DeliveryChannelConfiguration.TelegramChatId) == chatId,
+                channel.TeamId == teamId && channel.Type == ChannelType.Telegram && channel.DeletedAt == null
+                && EF.Property<long?>(channel, DeliveryChannelConfiguration.TelegramChatId) == chatId,
             cancellationToken);
     }
 
