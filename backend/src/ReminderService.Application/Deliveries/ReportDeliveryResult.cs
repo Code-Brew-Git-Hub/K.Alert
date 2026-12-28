@@ -22,7 +22,8 @@ public sealed class ReportDeliveryResult(
         {
             token.ThrowIfCancellationRequested();
             var delivery = await deliveries.GetForUpdateAsync(command.DeliveryId, token)
-                ?? throw new ApplicationErrorException(ApplicationError.DeliveryNotFound, "Доставка не найдена.");
+                           ?? throw new ApplicationErrorException(ApplicationError.DeliveryNotFound,
+                               "Доставка не найдена.");
             token.ThrowIfCancellationRequested();
             var now = timeProvider.GetUtcNow();
             switch (command.Outcome)

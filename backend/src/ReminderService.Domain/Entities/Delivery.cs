@@ -73,8 +73,8 @@ public class Delivery
                 nameof(leaseUntil));
 
         var isReady =
-            (Status is DeliveryStatus.Pending
-                or DeliveryStatus.RetryScheduled)
+            Status is DeliveryStatus.Pending
+                or DeliveryStatus.RetryScheduled
             && NextAttemptAt.HasValue
             && NextAttemptAt.Value <= now;
 
@@ -116,7 +116,7 @@ public class Delivery
 
         if (IsRepeatedResult(
                 claimToken, DeliveryStatus.Sent, now,
-                sentAt: normalizedSentAt, externalMessageId: externalMessageId))
+                normalizedSentAt, externalMessageId))
             return;
 
         Status = DeliveryStatus.Sent;

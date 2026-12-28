@@ -11,13 +11,14 @@ namespace ReminderService.UnitTests.DeliveryWorkerTests;
 public class DeliveryProcessorTests
 {
     private static readonly DateTimeOffset ApiDate = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+
     private readonly ClaimedDeliveryItem item = new(Guid.NewGuid(), Guid.NewGuid(), ApiDate.UtcDateTime,
         "Telegram", new DeliveryDestination("-1001234567890"), "<title>", "*text*", 1, Guid.NewGuid(),
         ApiDate.AddMinutes(5).UtcDateTime);
 
     private Clock clock = null!;
-    private Transport transport = null!;
     private DeliveryProcessor processor = null!;
+    private Transport transport = null!;
 
     [SetUp]
     public void SetUp()
@@ -32,7 +33,10 @@ public class DeliveryProcessorTests
     }
 
     [TearDown]
-    public void TearDown() => transport.Dispose();
+    public void TearDown()
+    {
+        transport.Dispose();
+    }
 
     [Test]
     public async Task Process_LostResultResponse_ResendsIdenticalResultWithoutSendingTelegramAgain()
@@ -125,14 +129,25 @@ public class DeliveryProcessorTests
         Assert.That(clock.Elapsed, Is.LessThan(TimeSpan.FromSeconds(284)));
     }
 
-    private Task ProcessAsync() => processor.ProcessAsync(new DeliveryClaim(item, ApiDate, 0), CancellationToken.None);
+    private Task ProcessAsync()
+    {
+        return processor.ProcessAsync(new DeliveryClaim(item, ApiDate, 0), CancellationToken.None);
+    }
 
     private sealed class Clock : TimeProvider
     {
         public TimeSpan Elapsed { get; set; }
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-        public override long GetTimestamp() => Elapsed.Ticks;
-        public override DateTimeOffset GetUtcNow() => ApiDate.AddHours(4) + Elapsed;
+
+        public override long GetTimestamp()
+        {
+            return Elapsed.Ticks;
+        }
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            return ApiDate.AddHours(4) + Elapsed;
+        }
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
@@ -154,17 +169,22 @@ public class DeliveryProcessorTests
         public string? TelegramUrl { get; private set; }
         public string? ResultUrl { get; private set; }
         public List<string> Results { get; } = [];
+
         public DeliveryResultRequest Result =>
             JsonSerializer.Deserialize<DeliveryResultRequest>(Results[0], JsonSerializerOptions.Web)!;
+
         public HttpStatusCode TelegramStatus { get; set; } = HttpStatusCode.OK;
         public Func<HttpStatusCode> Report { get; set; } = () => HttpStatusCode.NoContent;
 
-        public HttpClient CreateClient(string name) => new(this, disposeHandler: false)
+        public HttpClient CreateClient(string name)
         {
-            BaseAddress = new Uri(name == DependencyInjection.TelegramClientName
-                ? "https://api.telegram.org/"
-                : "https://api.example.test/")
-        };
+            return new HttpClient(this, false)
+            {
+                BaseAddress = new Uri(name == DependencyInjection.TelegramClientName
+                    ? "https://api.telegram.org/"
+                    : "https://api.example.test/")
+            };
+        }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
             CancellationToken cancellationToken)

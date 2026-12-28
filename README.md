@@ -60,20 +60,19 @@ GitHub Actions проверяет пробелы и окончания стро�
 
 ## Форматирование
 
-Rider и другие редакторы читают настройки из `.editorconfig`. Исправить
-форматирование C# из терминала можно командой:
+В Rider выберите профиль `Built-in: Full Cleanup` в Reformat and Cleanup.
+Хук pre-push и Backend CI проверяют результат тем же профилем через JetBrains CLI.
+Версия CLI закреплена в `dotnet-tools.json`. Для проверки из корня репозитория выполните
 
 ```sh
-dotnet format whitespace backend --folder
+dotnet tool restore
+dotnet tool run jb -- cleanupcode backend/ReminderService.sln --profile="Built-in: Full Cleanup"
+git diff
 ```
 
-В ветках, где есть `.githooks/pre-push`, подключите локальную проверку Full Cleanup
-один раз после клонирования:
+Команда изменяет файлы. Проверьте изменения и включите их в коммит.
+Чтобы подключить хук, один раз после клонирования выполните
 
 ```sh
-dotnet tool install --global JetBrains.ReSharper.GlobalTools
 git config --local core.hooksPath .githooks
 ```
-
-Если CLI находит изменения, выполните очистку в Rider, проверьте diff
-и закоммитьте исправления перед повторным пушем.

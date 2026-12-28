@@ -15,7 +15,8 @@ while read -r local_ref sha remote_ref remote_sha; do
     (
         unset $git_vars
         cd "$check_dir"
-        jb cleanupcode backend/ReminderService.sln --profile="Built-in: Full Cleanup"
+        dotnet tool restore
+        dotnet tool run jb -- cleanupcode backend/ReminderService.sln --profile="Built-in: Full Cleanup"
 
         if ! git diff --quiet HEAD --; then
             echo "Push blocked: run Full Cleanup and commit the fixes ($local_ref)." >&2

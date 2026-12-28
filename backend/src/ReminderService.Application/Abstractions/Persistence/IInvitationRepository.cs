@@ -17,5 +17,6 @@ public interface IInvitationRepository
     // После блокировки Team перечитывает приглашение указанной команды с блокировкой
     // строки приглашения до конца транзакции. Возвращает актуальную отслеживаемую сущность.
     // Не переиспользует снимок, прочитанный до блокировки. Порядок блокировок: Team -> Invitation.
-    Task<InvitationWithTeam?> GetForTeamUpdateAsync(Guid teamId, Guid invitationId, CancellationToken cancellationToken);
+    Task<InvitationWithTeam?>
+        GetForTeamUpdateAsync(Guid teamId, Guid invitationId, CancellationToken cancellationToken);
 }

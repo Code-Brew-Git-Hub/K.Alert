@@ -12,11 +12,21 @@ public enum ChatConnectionStatus
 }
 
 public sealed record StartedChatConnection(
-    Guid Id, string ConnectUrl, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, ChatConnectionStatus Status);
+    Guid Id,
+    string ConnectUrl,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt,
+    ChatConnectionStatus Status);
 
 public sealed record ChatConnectionDetails(
-    Guid Id, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, ChatConnectionStatus Status,
-    string? ChatId, string? ChatTitle, DateTimeOffset? CompletedAt, Guid? ChannelId)
+    Guid Id,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt,
+    ChatConnectionStatus Status,
+    string? ChatId,
+    string? ChatTitle,
+    DateTimeOffset? CompletedAt,
+    Guid? ChannelId)
 {
     internal static ChatConnectionDetails From(TelegramChatConnectionRequest request, DateTimeOffset now)
     {
@@ -24,7 +34,7 @@ public sealed record ChatConnectionDetails(
             : now >= request.ExpiresAt ? ChatConnectionStatus.Expired
             : request.ChatId.HasValue ? ChatConnectionStatus.WaitingForConfirmation
             : ChatConnectionStatus.WaitingForChat;
-        return new(request.Id, request.CreatedAt, request.ExpiresAt, status,
+        return new ChatConnectionDetails(request.Id, request.CreatedAt, request.ExpiresAt, status,
             request.ChatId?.ToString(CultureInfo.InvariantCulture), request.ChatTitle,
             request.CompletedAt, request.ChannelId);
     }

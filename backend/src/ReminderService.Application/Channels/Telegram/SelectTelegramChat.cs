@@ -5,8 +5,11 @@ namespace ReminderService.Application.Channels.Telegram;
 
 // Вызывается API после проверки подлинности вебхука.
 public sealed class SelectTelegramChat(
-    ITelegramChatConnectionRepository requests, ITransactionRunner transactions,
-    ISecretTokenService tokens, TelegramConnectionOptions options, TimeProvider timeProvider)
+    ITelegramChatConnectionRepository requests,
+    ITransactionRunner transactions,
+    ISecretTokenService tokens,
+    TelegramConnectionOptions options,
+    TimeProvider timeProvider)
 {
     public Task ExecuteAsync(
         long chatId, string? chatType, string? chatTitle, string? messageText,
@@ -14,7 +17,8 @@ public sealed class SelectTelegramChat(
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (chatType is not ("group" or "supergroup") || chatId >= 0
-            || string.IsNullOrWhiteSpace(chatTitle) || string.IsNullOrWhiteSpace(messageText))
+                                                      || string.IsNullOrWhiteSpace(chatTitle) ||
+                                                      string.IsNullOrWhiteSpace(messageText))
             return Task.CompletedTask;
 
         var parts = messageText.Split((char[]?)null, 3, StringSplitOptions.RemoveEmptyEntries);

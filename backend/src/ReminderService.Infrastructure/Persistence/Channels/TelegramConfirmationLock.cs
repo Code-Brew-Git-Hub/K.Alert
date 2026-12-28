@@ -21,7 +21,8 @@ internal sealed class TelegramConfirmationLock : ITelegramConfirmationLock
         }.ConnectionString;
     }
 
-    public async Task<T> RunAsync<T>(Guid requestId, Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
+    public async Task<T> RunAsync<T>(Guid requestId, Func<CancellationToken, Task<T>> action,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(action);
 

@@ -14,9 +14,11 @@ public class AuthScenariosTests
         var fixture = new Fixture();
         var original = await fixture.Register.ExecuteAsync("  Дмитрий  ", " Name+work@Example.com ", "  Пароль 123  ");
         var otherDevice = await fixture.Login.ExecuteAsync("name+work@example.com", "Пароль 123");
-        var replacement = await fixture.Login.ExecuteAsync(" NAME+work@example.com ", " Пароль 123 ", original.SessionToken);
+        var replacement =
+            await fixture.Login.ExecuteAsync(" NAME+work@example.com ", " Пароль 123 ", original.SessionToken);
 
-        Assert.That(replacement.User, Is.EqualTo(new UserDetails(original.User.Id, "Дмитрий", "Name+work@Example.com")));
+        Assert.That(replacement.User,
+            Is.EqualTo(new UserDetails(original.User.Id, "Дмитрий", "Name+work@Example.com")));
         Assert.That(replacement.ExpiresAt, Is.EqualTo(fixture.Now.AddDays(7)));
         AssertError(() => fixture.Me.ExecuteAsync(original.SessionToken), ApplicationError.Unauthorized);
         Assert.That(await fixture.Me.ExecuteAsync(replacement.SessionToken), Is.EqualTo(original.User));
@@ -32,7 +34,8 @@ public class AuthScenariosTests
     {
         var fixture = new Fixture();
         var original = await fixture.Register.ExecuteAsync("Первый", "name@example.com", "password");
-        AssertError(() => fixture.Register.ExecuteAsync("Второй", "NAME@example.com", "password", original.SessionToken),
+        AssertError(
+            () => fixture.Register.ExecuteAsync("Второй", "NAME@example.com", "password", original.SessionToken),
             ApplicationError.EmailAlreadyExists);
         Assert.That(await fixture.Me.ExecuteAsync(original.SessionToken), Is.EqualTo(original.User));
         Assert.That(fixture.SessionCount, Is.EqualTo(1));
@@ -77,17 +80,20 @@ public class AuthScenariosTests
     private sealed class Fixture : TimeProvider, IUserAuthStore, IUserSessionRepository, ITransactionRunner,
         ISecretTokenService, IPasswordHasher
     {
-        private List<UserCredentials> users = [];
-        private List<UserSession> sessions = [];
-        private List<UserCredentials>? workingUsers;
-        private List<UserSession>? workingSessions;
         private readonly UserSessionService sessionService;
+        private List<UserSession> sessions = [];
         private int tokenIndex;
+        private List<UserCredentials> users = [];
+        private List<UserSession>? workingSessions;
+        private List<UserCredentials>? workingUsers;
 
-        public Fixture() => sessionService = new(this, this, this);
+        public Fixture()
+        {
+            sessionService = new UserSessionService(this, this, this);
+        }
 
         public DateTimeOffset Now { get; set; } = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
-        public override DateTimeOffset GetUtcNow() => Now;
+
         public int SessionCount => sessions.Count;
         public UserSession ActiveSessionRecord => sessions.Single();
         public int DummyVerifications { get; private set; }
@@ -97,6 +103,28 @@ public class AuthScenariosTests
         public SignOut Logout => new(sessionService, this);
         public GetCurrentUser Me => new(this, this, this, this, this);
 
+        public string Hash(string password)
+        {
+            return "password-hash:" + password;
+        }
+
+        public bool Verify(string password, string? passwordHash)
+        {
+            if (passwordHash is null)
+                DummyVerifications++;
+            return Hash(password) == passwordHash;
+        }
+
+        public string GenerateToken()
+        {
+            return new string((char)('A' + tokenIndex++), 43);
+        }
+
+        public string HashToken(string token)
+        {
+            return "token-hash:" + token;
+        }
+
         public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken ct)
         {
             workingUsers = [.. users];
@@ -104,7 +132,8 @@ public class AuthScenariosTests
             try
             {
                 var result = await action(ct);
-                if (workingUsers.Select(x => x.User.Email).Distinct(StringComparer.OrdinalIgnoreCase).Count() != workingUsers.Count)
+                if (workingUsers.Select(x => x.User.Email).Distinct(StringComparer.OrdinalIgnoreCase).Count() !=
+                    workingUsers.Count)
                     throw new ApplicationErrorException(ApplicationError.EmailAlreadyExists, "Email уже занят.");
 
                 users = workingUsers;
@@ -120,15 +149,21 @@ public class AuthScenariosTests
 
         public Task AddAsync(User user, UserAccount account, CancellationToken ct)
         {
-            workingUsers!.Add(new(new UserDetails(user.Id, user.DisplayName, account.Email), account.PasswordHash));
+            workingUsers!.Add(new UserCredentials(new UserDetails(user.Id, user.DisplayName, account.Email),
+                account.PasswordHash));
             return Task.CompletedTask;
         }
 
-        public Task<UserCredentials?> FindCredentialsAsync(string email, CancellationToken ct) =>
-            Task.FromResult(workingUsers!.SingleOrDefault(x => x.User.Email.Equals(email, StringComparison.OrdinalIgnoreCase)));
+        public Task<UserCredentials?> FindCredentialsAsync(string email, CancellationToken ct)
+        {
+            return Task.FromResult(workingUsers!.SingleOrDefault(x =>
+                x.User.Email.Equals(email, StringComparison.OrdinalIgnoreCase)));
+        }
 
-        public Task<UserDetails?> GetProfileAsync(Guid userId, CancellationToken ct) =>
-            Task.FromResult(workingUsers!.SingleOrDefault(x => x.User.Id == userId)?.User);
+        public Task<UserDetails?> GetProfileAsync(Guid userId, CancellationToken ct)
+        {
+            return Task.FromResult(workingUsers!.SingleOrDefault(x => x.User.Id == userId)?.User);
+        }
 
         public Task AddAsync(UserSession session, CancellationToken ct)
         {
@@ -136,20 +171,19 @@ public class AuthScenariosTests
             return Task.CompletedTask;
         }
 
-        public Task<UserSession?> FindByTokenHashAsync(string tokenHash, CancellationToken ct) =>
-            Task.FromResult(workingSessions!.SingleOrDefault(x => x.TokenHash == tokenHash));
-
-        public Task<UserSession?> FindByTokenHashForUpdateAsync(string tokenHash, CancellationToken ct) =>
-            FindByTokenHashAsync(tokenHash, ct);
-
-        public string GenerateToken() => new((char)('A' + tokenIndex++), 43);
-        public string HashToken(string token) => "token-hash:" + token;
-        public string Hash(string password) => "password-hash:" + password;
-        public bool Verify(string password, string? passwordHash)
+        public Task<UserSession?> FindByTokenHashAsync(string tokenHash, CancellationToken ct)
         {
-            if (passwordHash is null)
-                DummyVerifications++;
-            return Hash(password) == passwordHash;
+            return Task.FromResult(workingSessions!.SingleOrDefault(x => x.TokenHash == tokenHash));
+        }
+
+        public Task<UserSession?> FindByTokenHashForUpdateAsync(string tokenHash, CancellationToken ct)
+        {
+            return FindByTokenHashAsync(tokenHash, ct);
+        }
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            return Now;
         }
 
         private static UserSession Clone(UserSession session)

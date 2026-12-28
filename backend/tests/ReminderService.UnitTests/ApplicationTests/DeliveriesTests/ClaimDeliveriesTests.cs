@@ -10,9 +10,9 @@ public class ClaimDeliveriesTests
 {
     private static readonly DateTimeOffset CreatedAt = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Now = CreatedAt.AddHours(1);
-    private Storage storage = null!;
     private Clock clock = null!;
     private ClaimDeliveries scenario = null!;
+    private Storage storage = null!;
 
     [SetUp]
     public void SetUp()
@@ -71,7 +71,7 @@ public class ClaimDeliveriesTests
     [Test]
     public async Task Execute_Batch_SortsByScheduledTimeThenIdAndRespectsLimit()
     {
-        storage.Entries.AddRange(Enumerable.Range(0, 12).Select(i => Entry(scheduledAt: CreatedAt.AddMinutes(i % 3))));
+        storage.Entries.AddRange(Enumerable.Range(0, 12).Select(i => Entry(CreatedAt.AddMinutes(i % 3))));
         var expected = storage.Entries.OrderBy(x => x.Occurrence.ScheduledAt)
             .ThenBy(x => x.Delivery.Id).Take(10).Select(x => x.Delivery.Id).ToArray();
         var result = await scenario.ExecuteAsync(10);
@@ -98,7 +98,8 @@ public class ClaimDeliveriesTests
         var entry = Entry();
         var token = Guid.NewGuid();
         entry.Delivery.Claim(token, Now.AddMinutes(1), entry.Delivery.CreatedAt);
-        entry.Delivery.ScheduleRetry(token, "Временная ошибка", Now.AddSeconds(seconds), entry.Delivery.CreatedAt.AddSeconds(1));
+        entry.Delivery.ScheduleRetry(token, "Временная ошибка", Now.AddSeconds(seconds),
+            entry.Delivery.CreatedAt.AddSeconds(1));
         storage.Entries.Add(entry);
         var result = await scenario.ExecuteAsync();
         Assert.That(result.Count, Is.EqualTo(seconds <= 0 ? 1 : 0));
@@ -144,13 +145,16 @@ public class ClaimDeliveriesTests
         var token = Guid.NewGuid();
         entry.Delivery.Claim(token, Now.AddMinutes(1), entry.Delivery.CreatedAt);
         if (status == DeliveryStatus.Sent)
+        {
             entry.Delivery.MarkSent(token, CreatedAt.AddMinutes(20), CreatedAt.AddMinutes(20));
+        }
         else
         {
             entry.Delivery.Block(token, "Нет доступа", CreatedAt.AddMinutes(20));
             if (status == DeliveryStatus.Cancelled)
                 entry.Delivery.Cancel(CreatedAt.AddMinutes(21));
         }
+
         storage.Entries.Add(entry);
         Assert.That(await scenario.ExecuteAsync(), Is.Empty);
     }
@@ -198,7 +202,8 @@ public class ClaimDeliveriesTests
         using var cancellation = new CancellationTokenSource();
         storage.Entries.Add(Entry());
         storage.AfterSelection = cancellation.Cancel;
-        Assert.ThrowsAsync<OperationCanceledException>(() => scenario.ExecuteAsync(cancellationToken: cancellation.Token));
+        Assert.ThrowsAsync<OperationCanceledException>(() =>
+            scenario.ExecuteAsync(cancellationToken: cancellation.Token));
         Assert.That(storage.Entries.Single().Delivery.Status, Is.EqualTo(DeliveryStatus.Pending));
     }
 
@@ -211,7 +216,8 @@ public class ClaimDeliveriesTests
         Assert.That(error, Is.SameAs(storage.CommitFailure));
         Assert.That(storage.Committed, Is.False);
         Assert.That(storage.Entries.All(x => x.Delivery.Status == DeliveryStatus.Pending
-            && x.Delivery.ClaimToken is null && x.Delivery.AttemptCount == 0), Is.True);
+                                             && x.Delivery.ClaimToken is null && x.Delivery.AttemptCount == 0),
+            Is.True);
     }
 
     private static DeliveryForClaim Entry(DateTimeOffset? scheduledAt = null, DateTimeOffset? createdAt = null)
@@ -227,17 +233,50 @@ public class ClaimDeliveriesTests
     private sealed class Clock : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = ClaimDeliveriesTests.Now;
-        public override DateTimeOffset GetUtcNow() => Now;
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            return Now;
+        }
     }
 
     private sealed class Storage : IDeliveryRepository, ITransactionRunner
     {
+        private List<DeliveryForClaim>? working;
         public List<DeliveryForClaim> Entries { get; private set; } = [];
         public bool Committed { get; private set; }
         public int TransactionCount { get; private set; }
         public Exception? CommitFailure { get; set; }
         public Action? AfterSelection { get; set; }
-        private List<DeliveryForClaim>? working;
+
+        public Task<DeliveryForManagement?> GetForTeamUpdateAsync(
+            Guid teamId, Guid deliveryId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<Delivery?> GetForUpdateAsync(Guid deliveryId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<DeliveryForClaim>> ListReadyForUpdateAsync(
+            DateTimeOffset readyAt, int maxCount, CancellationToken cancellationToken)
+        {
+            Assert.That(working, Is.Not.Null);
+            IReadOnlyList<DeliveryForClaim> selected = working!
+                .Where(x => (x.Delivery.Status is DeliveryStatus.Pending or DeliveryStatus.RetryScheduled
+                             && x.Delivery.NextAttemptAt <= readyAt)
+                            || (x.Delivery.Status == DeliveryStatus.Processing && x.Delivery.LeaseUntil <= readyAt))
+                .OrderBy(x => x.Occurrence.ScheduledAt).ThenBy(x => x.Delivery.Id).Take(maxCount).ToArray();
+            AfterSelection?.Invoke();
+            return Task.FromResult(selected);
+        }
+
+        public Task AddAsync(Delivery delivery, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
 
         public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
         {
@@ -261,27 +300,6 @@ public class ClaimDeliveriesTests
                 working = null;
             }
         }
-
-        public Task<DeliveryForManagement?> GetForTeamUpdateAsync(
-            Guid teamId, Guid deliveryId, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<Delivery?> GetForUpdateAsync(Guid deliveryId, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<DeliveryForClaim>> ListReadyForUpdateAsync(
-            DateTimeOffset readyAt, int maxCount, CancellationToken cancellationToken)
-        {
-            Assert.That(working, Is.Not.Null);
-            IReadOnlyList<DeliveryForClaim> selected = working!
-                .Where(x => ((x.Delivery.Status is DeliveryStatus.Pending or DeliveryStatus.RetryScheduled)
-                        && x.Delivery.NextAttemptAt <= readyAt)
-                    || (x.Delivery.Status == DeliveryStatus.Processing && x.Delivery.LeaseUntil <= readyAt))
-                .OrderBy(x => x.Occurrence.ScheduledAt).ThenBy(x => x.Delivery.Id).Take(maxCount).ToArray();
-            AfterSelection?.Invoke();
-            return Task.FromResult(selected);
-        }
-
-        public Task AddAsync(Delivery delivery, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         private static Delivery Copy(Delivery source)
         {

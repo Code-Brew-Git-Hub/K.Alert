@@ -17,16 +17,23 @@ internal sealed class DeliveryWorkerOptions
     public TimeSpan ResultRetryDelay { get; set; } = TimeSpan.FromSeconds(5);
     public TimeSpan UnauthorizedRetryDelay { get; set; } = TimeSpan.FromSeconds(30);
 
-    private static bool ValidDelay(TimeSpan delay) => delay.TotalMilliseconds is >= 1 and <= int.MaxValue;
+    private static bool ValidDelay(TimeSpan delay)
+    {
+        return delay.TotalMilliseconds is >= 1 and <= int.MaxValue;
+    }
 
     public bool HasValidTiming()
     {
         if (ClaimRequestTimeout <= TimeSpan.Zero || ClaimRequestTimeout.TotalMilliseconds > int.MaxValue
-            || TelegramSendTimeout <= TimeSpan.Zero || TelegramSendTimeout > TimeSpan.FromSeconds(60)
-            || ResultRequestTimeout <= TimeSpan.Zero || ResultRequestTimeout > TimeSpan.FromSeconds(15)
-            || MinimumLeaseRemaining <= TimeSpan.Zero || LeaseSafetyMargin <= TimeSpan.Zero
-            || !ValidDelay(EmptyPollDelay) || !ValidDelay(ClaimRetryDelay)
-            || !ValidDelay(ResultRetryDelay) || !ValidDelay(UnauthorizedRetryDelay))
+                                                 || TelegramSendTimeout <= TimeSpan.Zero ||
+                                                 TelegramSendTimeout > TimeSpan.FromSeconds(60)
+                                                 || ResultRequestTimeout <= TimeSpan.Zero ||
+                                                 ResultRequestTimeout > TimeSpan.FromSeconds(15)
+                                                 || MinimumLeaseRemaining <= TimeSpan.Zero ||
+                                                 LeaseSafetyMargin <= TimeSpan.Zero
+                                                 || !ValidDelay(EmptyPollDelay) || !ValidDelay(ClaimRetryDelay)
+                                                 || !ValidDelay(ResultRetryDelay) ||
+                                                 !ValidDelay(UnauthorizedRetryDelay))
             return false;
 
         return LeaseDuration - ClaimRequestTimeout >= MinimumLeaseRemaining

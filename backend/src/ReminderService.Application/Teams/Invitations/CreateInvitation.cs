@@ -5,11 +5,15 @@ using ReminderService.Domain.Entities;
 namespace ReminderService.Application.Teams.Invitations;
 
 public sealed class CreateInvitation(
-    IInvitationRepository invitations, ISecretTokenService tokens,
-    TeamAccessService teamAccess, ITransactionRunner transactions,
-    TimeProvider timeProvider, InvitationLinkOptions links)
+    IInvitationRepository invitations,
+    ISecretTokenService tokens,
+    TeamAccessService teamAccess,
+    ITransactionRunner transactions,
+    TimeProvider timeProvider,
+    InvitationLinkOptions links)
 {
-    public Task<CreatedInvitation> ExecuteAsync(Guid teamId, Guid currentUserId, CancellationToken cancellationToken = default)
+    public Task<CreatedInvitation> ExecuteAsync(Guid teamId, Guid currentUserId,
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return transactions.RunAsync(async token =>

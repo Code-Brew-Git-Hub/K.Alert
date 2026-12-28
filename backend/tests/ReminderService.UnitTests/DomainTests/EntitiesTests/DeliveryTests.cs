@@ -624,12 +624,12 @@ public class DeliveryTests
         var (delivery, token) = CreateProcessingDelivery();
         var firstSaveAt = Now.AddMinutes(1);
         var sentAt = Now.AddSeconds(30);
-        SaveResult(delivery, operation, token, firstSaveAt, sentAt: sentAt);
+        SaveResult(delivery, operation, token, firstSaveAt, sentAt);
         var before = Snapshot(delivery);
 
         SaveResult(
             delivery, operation, token, firstSaveAt.AddMinutes(minutesAfterFirstSave),
-            sentAt: sentAt);
+            sentAt);
 
         Snapshot(delivery).Should().BeEquivalentTo(before);
     }
@@ -648,7 +648,7 @@ public class DeliveryTests
         SaveResult(delivery, acceptedOperation, token, Now.AddMinutes(1));
         var before = Snapshot(delivery);
 
-        Action action = () => SaveResult(
+        var action = () => SaveResult(
             delivery, changedOperation, token, Now.AddMinutes(10));
 
         action.Should().Throw<DomainException>()
@@ -684,7 +684,7 @@ public class DeliveryTests
         delivery.MarkSent(token, sentAt, Now.AddMinutes(1), "155");
         var before = Snapshot(delivery);
 
-        Action action = () => delivery.MarkSent(
+        var action = () => delivery.MarkSent(
             token,
             changeSentAt ? sentAt.AddTicks(TimeSpan.TicksPerMicrosecond) : sentAt,
             Now.AddMinutes(10),
@@ -703,7 +703,7 @@ public class DeliveryTests
         SaveResult(delivery, operation, token, Now.AddMinutes(1));
         var before = Snapshot(delivery);
 
-        Action action = () => SaveResult(
+        var action = () => SaveResult(
             delivery, operation, token, Now.AddMinutes(10), error: "Другая ошибка");
 
         action.Should().Throw<DomainException>()
@@ -746,7 +746,7 @@ public class DeliveryTests
         SaveResult(delivery, operation, token, Now.AddMinutes(1));
         var before = Snapshot(delivery);
 
-        Action action = () => SaveResult(
+        var action = () => SaveResult(
             delivery, operation, Guid.NewGuid(), Now.AddMinutes(10));
 
         action.Should().Throw<DomainException>()
@@ -768,7 +768,7 @@ public class DeliveryTests
         var before = Snapshot(delivery);
         var now = Now.AddMinutes(5).AddTicks(afterExpiration ? 1 : 0);
 
-        Action action = () => SaveResult(delivery, operation, token, now);
+        var action = () => SaveResult(delivery, operation, token, now);
 
         action.Should().Throw<DomainException>()
             .Which.Error.Should().Be(DomainError.DeliveryClaimExpired);
@@ -809,7 +809,7 @@ public class DeliveryTests
             delivery.Resume(Now.AddMinutes(2));
         var before = Snapshot(delivery);
 
-        Action action = () => SaveResult(delivery, operation, token, Now.AddMinutes(3));
+        var action = () => SaveResult(delivery, operation, token, Now.AddMinutes(3));
 
         action.Should().Throw<DomainException>()
             .Which.Error.Should().Be(DomainError.DeliveryClaimMismatch);
@@ -826,7 +826,7 @@ public class DeliveryTests
         delivery.Claim(newToken, Now.AddMinutes(10), Now.AddMinutes(5));
         var before = Snapshot(delivery);
 
-        Action action = () => SaveResult(delivery, operation, token, Now.AddMinutes(6));
+        var action = () => SaveResult(delivery, operation, token, Now.AddMinutes(6));
 
         action.Should().Throw<DomainException>()
             .Which.Error.Should().Be(DomainError.DeliveryClaimMismatch);
@@ -856,7 +856,7 @@ public class DeliveryTests
         var (delivery, token) = CreateProcessingDelivery();
         var before = Snapshot(delivery);
 
-        Action action = () => SaveResult(
+        var action = () => SaveResult(
             delivery, operation, token, Now.AddMinutes(1), error: new string('я', 1001));
 
         action.Should().Throw<ArgumentException>().WithParameterName("error");
@@ -871,7 +871,7 @@ public class DeliveryTests
         var (delivery, _) = CreateProcessingDelivery();
         var before = Snapshot(delivery);
 
-        Action action = () => SaveResult(delivery, operation, Guid.Empty, Now.AddMinutes(1));
+        var action = () => SaveResult(delivery, operation, Guid.Empty, Now.AddMinutes(1));
 
         action.Should().Throw<ArgumentException>().WithParameterName("claimToken");
         Snapshot(delivery).Should().BeEquivalentTo(before);
@@ -925,7 +925,7 @@ public class DeliveryTests
         delivery.ScheduleRetry(token, "Ошибка", retryAt, Now.AddMinutes(1));
         var before = Snapshot(delivery);
 
-        Action action = () => delivery.Claim(token, retryAt.AddMinutes(5), retryAt);
+        var action = () => delivery.Claim(token, retryAt.AddMinutes(5), retryAt);
 
         action.Should().Throw<ArgumentException>().WithParameterName("claimToken");
         Snapshot(delivery).Should().BeEquivalentTo(before);

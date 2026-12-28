@@ -3,7 +3,9 @@ using ReminderService.Application.Abstractions.Persistence;
 namespace ReminderService.Application.Teams.Members;
 
 public sealed class ListTeamMembers(
-    ITeamMemberReader members, TeamAccessService teamAccess, ITransactionRunner transactions)
+    ITeamMemberReader members,
+    TeamAccessService teamAccess,
+    ITransactionRunner transactions)
 {
     public Task<IReadOnlyList<TeamMemberDetails>> ExecuteAsync(
         Guid teamId, Guid currentUserId, CancellationToken cancellationToken = default)

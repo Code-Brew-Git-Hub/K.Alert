@@ -6,7 +6,9 @@ using ReminderService.Application.Abstractions.Telegram;
 namespace ReminderService.Api.Channels;
 
 internal sealed class TelegramConnectionProbe(
-    HttpClient client, IConfiguration configuration, ILogger<TelegramConnectionProbe> logger)
+    HttpClient client,
+    IConfiguration configuration,
+    ILogger<TelegramConnectionProbe> logger)
     : ITelegramConnectionProbe
 {
     public async Task<TelegramProbeResult> SendTestMessageAsync(long chatId, CancellationToken cancellationToken)
@@ -27,15 +29,17 @@ internal sealed class TelegramConnectionProbe(
                 return TelegramProbeResult.TemporarilyUnavailable;
 
             await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
-            var result = await JsonSerializer.DeserializeAsync<TelegramResponse>(body, cancellationToken: cancellationToken);
+            var result =
+                await JsonSerializer.DeserializeAsync<TelegramResponse>(body, cancellationToken: cancellationToken);
             if (response.IsSuccessStatusCode && result?.Ok == true)
                 return TelegramProbeResult.Sent;
             if (result?.Ok == false && (result.ErrorCode == 403
-                || (result.ErrorCode == 400 && IsChatUnavailable(result.Description))))
+                                        || (result.ErrorCode == 400 && IsChatUnavailable(result.Description))))
                 return TelegramProbeResult.ChatUnavailable;
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException or IOException
-            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+                                          || (exception is OperationCanceledException &&
+                                              !cancellationToken.IsCancellationRequested))
         {
             // Telegram credentials are part of the outbound URI. Keep exception details out of the logs.
             logger.LogWarning("Telegram test message failed ({ErrorType}).", exception.GetType().Name);
@@ -44,14 +48,21 @@ internal sealed class TelegramConnectionProbe(
         return TelegramProbeResult.TemporarilyUnavailable;
     }
 
-    private static bool IsChatUnavailable(string? description) =>
-        description is not null && (description.Contains("chat not found", StringComparison.OrdinalIgnoreCase)
-            || description.Contains("not enough rights", StringComparison.OrdinalIgnoreCase)
-            || description.Contains("CHAT_WRITE_FORBIDDEN", StringComparison.OrdinalIgnoreCase)
-            || description.Contains("group chat was upgraded", StringComparison.OrdinalIgnoreCase));
+    private static bool IsChatUnavailable(string? description)
+    {
+        return description is not null && (description.Contains("chat not found", StringComparison.OrdinalIgnoreCase)
+                                           || description.Contains("not enough rights",
+                                               StringComparison.OrdinalIgnoreCase)
+                                           || description.Contains("CHAT_WRITE_FORBIDDEN",
+                                               StringComparison.OrdinalIgnoreCase)
+                                           || description.Contains("group chat was upgraded",
+                                               StringComparison.OrdinalIgnoreCase));
+    }
 
     private sealed record TelegramResponse(
         [property: JsonPropertyName("ok")] bool Ok,
-        [property: JsonPropertyName("error_code")] int? ErrorCode,
-        [property: JsonPropertyName("description")] string? Description);
+        [property: JsonPropertyName("error_code")]
+        int? ErrorCode,
+        [property: JsonPropertyName("description")]
+        string? Description);
 }

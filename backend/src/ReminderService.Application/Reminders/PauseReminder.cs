@@ -22,7 +22,8 @@ public sealed class PauseReminder(
         {
             await teamAccess.RequireMemberAsync(command.TeamId, currentUserId, token);
             var reminder = await reminders.GetForTeamUpdateAsync(command.TeamId, command.ReminderId, token)
-                ?? throw new ApplicationErrorException(ApplicationError.ReminderNotFound, "Напоминание не найдено.");
+                           ?? throw new ApplicationErrorException(ApplicationError.ReminderNotFound,
+                               "Напоминание не найдено.");
             // Версия проверяется до состояния, включая запросы без изменений.
             if (reminder.Version != command.Version)
                 throw new ApplicationErrorException(ApplicationError.VersionConflict, "Версия напоминания изменилась.");

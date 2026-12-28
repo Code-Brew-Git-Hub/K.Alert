@@ -3,7 +3,9 @@ using ReminderService.Application.Abstractions.Persistence;
 namespace ReminderService.Application.Maintenance;
 
 public sealed class PurgeDeliveryHistory(
-    IMaintenanceStore store, ITransactionRunner transactions, TimeProvider timeProvider)
+    IMaintenanceStore store,
+    ITransactionRunner transactions,
+    TimeProvider timeProvider)
 {
     private static readonly TimeSpan Retention = TimeSpan.FromDays(90);
 

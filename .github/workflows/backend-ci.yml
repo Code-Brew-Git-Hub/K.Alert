@@ -22,7 +22,10 @@ jobs:
         with:
           global-json-file: global.json
       - name: Verify formatting
-        run: dotnet format whitespace backend --folder --verify-no-changes
+        run: |
+          dotnet tool restore
+          dotnet tool run jb -- cleanupcode backend/ReminderService.sln --profile="Built-in: Full Cleanup"
+          git diff --exit-code HEAD --
       - name: Restore
         run: dotnet restore backend/ReminderService.sln
       - name: Build
