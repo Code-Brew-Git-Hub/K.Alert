@@ -49,7 +49,10 @@ public sealed class AuthController : ControllerBase
 
     [HttpGet("me")]
     [Authorize]
-    public IActionResult Me() => ApiResponse.Success(HttpContext, HttpContext.Features.Get<UserDetails>()!);
+    public IActionResult Me()
+    {
+        return ApiResponse.Success(HttpContext, HttpContext.Features.Get<UserDetails>()!);
+    }
 
     public sealed record RegisterRequest(string? DisplayName, string? Email, string? Password);
 

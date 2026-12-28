@@ -16,24 +16,24 @@ internal sealed class ReminderReader(ReminderServiceDbContext dbContext) : IRemi
 
         // The left join preserves the count when the requested page is empty.
         var page = dbContext.Database.SqlQuery<PageRow>($"""
-            WITH filtered AS NOT MATERIALIZED (
-                SELECT id, created_at FROM reminders
-                WHERE team_id = {teamId} AND status <> 'Deleted'
-                    AND ({status} = '' OR status = {status})
-                    AND ({pattern} = '' OR title ILIKE {pattern} ESCAPE '!')
-            )
-            SELECT page.id AS "ReminderId", page.created_at AS "CreatedAt", counts.total AS "TotalCount"
-            FROM (SELECT count(*) AS total FROM filtered) counts
-            LEFT JOIN LATERAL (
-                SELECT id, created_at FROM filtered
-                ORDER BY created_at DESC, id
-                LIMIT {query.PageSize} OFFSET {query.Offset}
-            ) page ON true
-            """);
+                                                         WITH filtered AS NOT MATERIALIZED (
+                                                             SELECT id, created_at FROM reminders
+                                                             WHERE team_id = {teamId} AND status <> 'Deleted'
+                                                                 AND ({status} = '' OR status = {status})
+                                                                 AND ({pattern} = '' OR title ILIKE {pattern} ESCAPE '!')
+                                                         )
+                                                         SELECT page.id AS "ReminderId", page.created_at AS "CreatedAt", counts.total AS "TotalCount"
+                                                         FROM (SELECT count(*) AS total FROM filtered) counts
+                                                         LEFT JOIN LATERAL (
+                                                             SELECT id, created_at FROM filtered
+                                                             ORDER BY created_at DESC, id
+                                                             LIMIT {query.PageSize} OFFSET {query.Offset}
+                                                         ) page ON true
+                                                         """);
 
         var rows = await (
             from row in page
-            join reminder in dbContext.Reminders.AsNoTracking() on row.ReminderId equals (Guid?)reminder.Id into reminders
+            join reminder in dbContext.Reminders.AsNoTracking() on row.ReminderId equals reminder.Id into reminders
             from reminder in reminders.DefaultIfEmpty()
             orderby row.CreatedAt descending, row.ReminderId
             select new { row.TotalCount, Reminder = reminder }).ToListAsync(cancellationToken);

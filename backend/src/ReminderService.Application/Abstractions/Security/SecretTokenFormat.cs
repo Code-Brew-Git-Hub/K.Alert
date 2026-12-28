@@ -18,6 +18,6 @@ internal static class SecretTokenFormat
 
         Span<byte> bytes = stackalloc byte[32];
         return Convert.TryFromBase64String(token.Replace('-', '+').Replace('_', '/') + "=", bytes, out var written)
-            && written == 32;
+               && written == 32;
     }
 }

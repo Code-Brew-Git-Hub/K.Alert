@@ -9,7 +9,8 @@ internal sealed class ReminderServiceDbContextFactory : IDesignTimeDbContextFact
     {
         var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__ReminderService");
         if (string.IsNullOrWhiteSpace(connectionString))
-            throw new InvalidOperationException("Set ConnectionStrings__ReminderService before running EF Core tooling.");
+            throw new InvalidOperationException(
+                "Set ConnectionStrings__ReminderService before running EF Core tooling.");
 
         var options = new DbContextOptionsBuilder<ReminderServiceDbContext>()
             .UseNpgsql(connectionString)

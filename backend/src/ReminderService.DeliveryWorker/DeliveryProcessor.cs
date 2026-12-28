@@ -58,11 +58,13 @@ internal sealed class DeliveryProcessor(
                 }
                 else
                 {
-                    logger.LogWarning("Result request failed for delivery {DeliveryId} (HTTP {StatusCode}).", id, (int)status);
+                    logger.LogWarning("Result request failed for delivery {DeliveryId} (HTTP {StatusCode}).", id,
+                        (int)status);
                 }
             }
             catch (Exception exception) when (exception is HttpRequestException or IOException
-                || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+                                              || (exception is OperationCanceledException &&
+                                                  !cancellationToken.IsCancellationRequested))
             {
                 logger.LogWarning("Result request failed for delivery {DeliveryId} ({ErrorType}).",
                     id, exception.GetType().Name);

@@ -22,7 +22,7 @@ public sealed class GetReminder(
         {
             await teamAccess.RequireMemberAsync(teamId, currentUserId, token);
             return await reminders.GetForTeamAsync(teamId, reminderId, token)
-                ?? throw new ApplicationErrorException(ApplicationError.ReminderNotFound, "Напоминание не найдено.");
+                   ?? throw new ApplicationErrorException(ApplicationError.ReminderNotFound, "Напоминание не найдено.");
         }, cancellationToken);
     }
 }

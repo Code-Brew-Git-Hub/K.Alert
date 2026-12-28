@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Configuration;
-
 namespace ReminderService;
 
 internal static class FileSecrets

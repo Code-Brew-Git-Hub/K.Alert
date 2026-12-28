@@ -645,7 +645,7 @@ public class ReminderTests
 
         var reminder = Create();
         var before = Snapshot(reminder);
-        Action update = () => reminder.UpdateContent(title, "Текст", CreatedAt.AddMinutes(1));
+        var update = () => reminder.UpdateContent(title, "Текст", CreatedAt.AddMinutes(1));
 
         update.Should().Throw<ArgumentException>().WithParameterName("title");
         Snapshot(reminder).Should().BeEquivalentTo(before);
@@ -733,7 +733,7 @@ public class ReminderTests
 
         // Меняем периодичность: первый срок уже наступил,
         // хотя у нового расписания есть будущие повторы.
-        Action action = () => reminder.ChangeSchedule(
+        var action = () => reminder.ChangeSchedule(
             StartDate, LocalTime, TimeZoneId, RepeatUnit.Day, 1, null,
             atBoundary ? FirstOccurrenceAt : FirstOccurrenceAt.AddDays(1));
 
@@ -759,7 +759,7 @@ public class ReminderTests
         reminder.Pause(CreatedAt);
         var before = Snapshot(reminder);
 
-        Action action = () => reminder.Resume(FirstOccurrenceAt);
+        var action = () => reminder.Resume(FirstOccurrenceAt);
 
         action.Should().Throw<DomainException>()
             .Which.Error.Should().Be(DomainError.NoFutureOccurrences);

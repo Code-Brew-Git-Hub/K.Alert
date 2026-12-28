@@ -3,8 +3,10 @@ using ReminderService.Application.Abstractions.Persistence;
 namespace ReminderService.Application.Teams.Invitations;
 
 public sealed class ListInvitations(
-    IInvitationRepository invitations, TeamAccessService teamAccess,
-    ITransactionRunner transactions, TimeProvider timeProvider)
+    IInvitationRepository invitations,
+    TeamAccessService teamAccess,
+    ITransactionRunner transactions,
+    TimeProvider timeProvider)
 {
     public Task<IReadOnlyList<InvitationDetails>> ExecuteAsync(
         Guid teamId, Guid currentUserId, CancellationToken cancellationToken = default)

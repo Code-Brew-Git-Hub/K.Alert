@@ -23,7 +23,8 @@ public sealed class GetOccurrenceDetails(
         {
             await teamAccess.RequireMemberAsync(teamId, currentUserId, token);
             var entry = await history.GetForTeamAsync(teamId, occurrenceId, token)
-                ?? throw new ApplicationErrorException(ApplicationError.OccurrenceNotFound, "Срабатывание не найдено.");
+                        ?? throw new ApplicationErrorException(ApplicationError.OccurrenceNotFound,
+                            "Срабатывание не найдено.");
             token.ThrowIfCancellationRequested();
             var deliveries = entry.Deliveries.OrderBy(x => x.Delivery.CreatedAt).ThenBy(x => x.Delivery.Id)
                 .Select(x => DeliveryDetails.From(x.Delivery, x.ChannelName)).ToArray();

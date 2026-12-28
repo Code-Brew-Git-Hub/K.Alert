@@ -20,9 +20,11 @@ public sealed class ChangeMemberRole(
         {
             await teamAccess.RequireOwnerAsync(command.TeamId, currentUserId, token);
             var member = await members.GetAsync(command.TeamId, command.UserId, token)
-                ?? throw new ApplicationErrorException(ApplicationError.TeamMemberNotFound, "Участник не найден.");
+                         ?? throw new ApplicationErrorException(ApplicationError.TeamMemberNotFound,
+                             "Участник не найден.");
             var details = await reader.GetAsync(command.TeamId, command.UserId, token)
-                ?? throw new ApplicationErrorException(ApplicationError.TeamMemberNotFound, "Участник не найден.");
+                          ?? throw new ApplicationErrorException(ApplicationError.TeamMemberNotFound,
+                              "Участник не найден.");
             if (member.Role != command.Role)
             {
                 if (command.Role == TeamRole.Member)
@@ -30,6 +32,7 @@ public sealed class ChangeMemberRole(
                 token.ThrowIfCancellationRequested();
                 member.ChangeRole(command.Role);
             }
+
             return new TeamMemberDetails(member.UserId, details.DisplayName, member.Role, member.JoinedAt);
         }, cancellationToken);
     }

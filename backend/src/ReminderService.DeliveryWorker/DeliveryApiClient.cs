@@ -32,8 +32,10 @@ internal sealed class DeliveryApiClient(
 
         var envelope = await response.Content.ReadFromJsonAsync<ApiEnvelope<ClaimedDeliveryBatch>>(deadline.Token);
         if (envelope?.Data?.Items is not { } items || items.Count > maxCount
-            || items.Any(item => item is null || item.DeliveryId == Guid.Empty || item.ClaimToken == Guid.Empty)
-            || items.DistinctBy(item => item.DeliveryId).Count() != items.Count)
+                                                   || items.Any(item =>
+                                                       item is null || item.DeliveryId == Guid.Empty ||
+                                                       item.ClaimToken == Guid.Empty)
+                                                   || items.DistinctBy(item => item.DeliveryId).Count() != items.Count)
             throw new JsonException("Invalid delivery batch.");
 
         if (items.Count == 0)

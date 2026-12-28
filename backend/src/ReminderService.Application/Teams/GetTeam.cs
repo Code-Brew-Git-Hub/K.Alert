@@ -16,6 +16,6 @@ public sealed class GetTeam(ITeamReader teams)
             throw new ArgumentException("Требуется идентификатор текущего пользователя.", nameof(currentUserId));
         cancellationToken.ThrowIfCancellationRequested();
         return await teams.GetForUserAsync(teamId, currentUserId, cancellationToken)
-            ?? throw new ApplicationErrorException(ApplicationError.TeamNotFound, "Команда не найдена.");
+               ?? throw new ApplicationErrorException(ApplicationError.TeamNotFound, "Команда не найдена.");
     }
 }

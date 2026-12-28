@@ -28,7 +28,7 @@ internal sealed class DeliveryChannelConfiguration : IEntityTypeConfiguration<De
         builder.Property(channel => channel.CreatedAt).HasColumnName("created_at");
         builder.Property(channel => channel.DeletedAt).HasColumnName("deleted_at");
         builder.Property<long?>(TelegramChatId).HasColumnName("telegram_chat_id")
-            .HasComputedColumnSql("CASE WHEN type = 'Telegram' THEN (settings ->> 'chatId')::bigint END", stored: true);
+            .HasComputedColumnSql("CASE WHEN type = 'Telegram' THEN (settings ->> 'chatId')::bigint END", true);
 
         builder.HasOne<Team>().WithMany().HasForeignKey(channel => channel.TeamId)
             .OnDelete(DeleteBehavior.Restrict);

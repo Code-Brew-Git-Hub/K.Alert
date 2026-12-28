@@ -14,7 +14,8 @@ namespace ReminderService.Api.Channels;
 [AllowAnonymous]
 [Route("api/v1/webhooks/telegram")]
 public sealed class TelegramWebhookController(
-    IConfiguration configuration, ILogger<TelegramWebhookController> logger) : ControllerBase
+    IConfiguration configuration,
+    ILogger<TelegramWebhookController> logger) : ControllerBase
 {
     private const string SecretHeader = "X-Telegram-Bot-Api-Secret-Token";
 
@@ -30,8 +31,9 @@ public sealed class TelegramWebhookController(
         }
 
         if (!Request.Headers.TryGetValue(SecretHeader, out var supplied) || supplied.Count != 1
-            || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(supplied[0] ?? ""),
-                Encoding.UTF8.GetBytes(expected)))
+                                                                         || !CryptographicOperations.FixedTimeEquals(
+                                                                             Encoding.UTF8.GetBytes(supplied[0] ?? ""),
+                                                                             Encoding.UTF8.GetBytes(expected)))
             return Unauthorized();
 
         if (!Request.HasJsonContentType())
@@ -59,7 +61,7 @@ public sealed class TelegramWebhookController(
             return NoContent();
         }
         catch (Exception exception) when (exception is DbException or DbUpdateException or TimeoutException
-            || exception is InvalidOperationException { InnerException: DbException })
+                                          || exception is InvalidOperationException { InnerException: DbException })
         {
             logger.LogWarning("Telegram chat selection could not be saved for request {TraceId} ({ErrorType}).",
                 HttpContext.TraceIdentifier, exception.GetType().Name);
@@ -67,10 +69,15 @@ public sealed class TelegramWebhookController(
         }
     }
 
-    private IActionResult InvalidUpdate() => ApiResponse.Validation(HttpContext,
-        new Dictionary<string, string[]> { ["body"] = ["Передайте корректное событие Telegram в JSON."] });
+    private IActionResult InvalidUpdate()
+    {
+        return ApiResponse.Validation(HttpContext,
+            new Dictionary<string, string[]> { ["body"] = ["Передайте корректное событие Telegram в JSON."] });
+    }
 
     private sealed record TelegramUpdate(TelegramMessage? Message);
+
     private sealed record TelegramMessage(TelegramChat? Chat, string? Text);
+
     private sealed record TelegramChat(long Id, string? Type, string? Title);
 }

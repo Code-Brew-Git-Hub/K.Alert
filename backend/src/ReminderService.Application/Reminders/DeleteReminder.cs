@@ -23,8 +23,9 @@ public sealed class DeleteReminder(
         {
             await teamAccess.RequireMemberAsync(command.TeamId, currentUserId, token);
             var reminder = await reminders.GetForTeamUpdateAsync(
-                command.TeamId, command.ReminderId, token, includeDeleted: true)
-                ?? throw new ApplicationErrorException(ApplicationError.ReminderNotFound, "Напоминание не найдено.");
+                               command.TeamId, command.ReminderId, token, true)
+                           ?? throw new ApplicationErrorException(ApplicationError.ReminderNotFound,
+                               "Напоминание не найдено.");
             token.ThrowIfCancellationRequested();
             // Успешный повтор не зависит от версии и не меняет время удаления.
             if (reminder.Status == ReminderStatus.Deleted)

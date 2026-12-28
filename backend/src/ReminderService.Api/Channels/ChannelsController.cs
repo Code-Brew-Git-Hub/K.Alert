@@ -14,7 +14,10 @@ namespace ReminderService.Api.Channels;
 [Route("api/v1/teams/{teamId}/channels")]
 [ServiceFilter(typeof(ValidateCsrfFilter))]
 public sealed class ChannelsController(
-    ListChannels listChannels, GetChannel getChannel, UpdateChannel updateChannel, DeleteChannel deleteChannel)
+    ListChannels listChannels,
+    GetChannel getChannel,
+    UpdateChannel updateChannel,
+    DeleteChannel deleteChannel)
     : ControllerBase
 {
     private Guid CurrentUserId => HttpContext.Features.Get<UserDetails>()!.Id;
@@ -49,16 +52,26 @@ public sealed class ChannelsController(
         return NoContent();
     }
 
-    private static ChannelResponse ToResponse(ChannelDetails channel) =>
-        new(channel.Id, channel.Name, channel.Type.ToString(), channel.ChatId, channel.IsEnabled,
+    private static ChannelResponse ToResponse(ChannelDetails channel)
+    {
+        return new ChannelResponse(channel.Id, channel.Name, channel.Type.ToString(), channel.ChatId, channel.IsEnabled,
             ApiTimestamp.ToUtc(channel.CreatedAt));
+    }
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed class UpdateChannelRequest
     {
-        public string? Name { get => NameField.Value; init => NameField = new OptionalField<string>(value); }
+        public string? Name
+        {
+            get => NameField.Value;
+            init => NameField = new OptionalField<string>(value);
+        }
 
-        public bool? IsEnabled { get => IsEnabledField.Value; init => IsEnabledField = new OptionalField<bool?>(value); }
+        public bool? IsEnabled
+        {
+            get => IsEnabledField.Value;
+            init => IsEnabledField = new OptionalField<bool?>(value);
+        }
 
         internal OptionalField<string> NameField { get; private set; }
 
@@ -66,5 +79,10 @@ public sealed class ChannelsController(
     }
 
     private sealed record ChannelResponse(
-        Guid Id, string Name, string Type, string ChatId, bool IsEnabled, DateTime CreatedAt);
+        Guid Id,
+        string Name,
+        string Type,
+        string ChatId,
+        bool IsEnabled,
+        DateTime CreatedAt);
 }

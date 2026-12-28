@@ -27,7 +27,8 @@ internal sealed class TelegramSender(
         var message = new { chat_id = chatId, text = $"{item.TitleSnapshot}\n\n{item.TextSnapshot}" };
         try
         {
-            using var response = await client.PostAsJsonAsync($"./bot{botToken}/sendMessage", message, cancellationToken);
+            using var response =
+                await client.PostAsJsonAsync($"./bot{botToken}/sendMessage", message, cancellationToken);
             if ((int)response.StatusCode >= 500)
                 return TemporaryFailure(item.ClaimToken);
 
@@ -54,7 +55,7 @@ internal sealed class TelegramSender(
                 return AuthorizationFailure(item);
 
             if (reply?.Ok == false && (reply.ErrorCode == 403
-                || (reply.ErrorCode == 400 && IsChatUnavailable(reply.Description))))
+                                       || (reply.ErrorCode == 400 && IsChatUnavailable(reply.Description))))
                 return new DeliveryResultRequest(item.ClaimToken, "Blocked", null, null,
                     new DeliveryError("telegram_chat_unavailable", "Бот не может отправлять сообщения в чат"), null);
 
@@ -81,24 +82,36 @@ internal sealed class TelegramSender(
             new DeliveryError("telegram_unauthorized", "Telegram отклонил авторизацию бота"), null);
     }
 
-    private static DeliveryResultRequest TemporaryFailure(Guid claimToken) =>
-        new(claimToken, "RetryableFailure", null, null,
+    private static DeliveryResultRequest TemporaryFailure(Guid claimToken)
+    {
+        return new DeliveryResultRequest(claimToken, "RetryableFailure", null, null,
             new DeliveryError("telegram_temporarily_unavailable", "Telegram временно недоступен"), null);
+    }
 
-    private static bool IsChatUnavailable(string? description) =>
-        description is not null && (description.Contains("chat not found", StringComparison.OrdinalIgnoreCase)
-            || description.Contains("not enough rights", StringComparison.OrdinalIgnoreCase)
-            || description.Contains("CHAT_WRITE_FORBIDDEN", StringComparison.OrdinalIgnoreCase)
-            || description.Contains("group chat was upgraded", StringComparison.OrdinalIgnoreCase));
+    private static bool IsChatUnavailable(string? description)
+    {
+        return description is not null && (description.Contains("chat not found", StringComparison.OrdinalIgnoreCase)
+                                           || description.Contains("not enough rights",
+                                               StringComparison.OrdinalIgnoreCase)
+                                           || description.Contains("CHAT_WRITE_FORBIDDEN",
+                                               StringComparison.OrdinalIgnoreCase)
+                                           || description.Contains("group chat was upgraded",
+                                               StringComparison.OrdinalIgnoreCase));
+    }
 
     private sealed record TelegramResponse(
         bool Ok,
         TelegramMessage? Result,
-        [property: JsonPropertyName("error_code")] int? ErrorCode,
+        [property: JsonPropertyName("error_code")]
+        int? ErrorCode,
         string? Description,
         ResponseParameters? Parameters);
 
-    private sealed record TelegramMessage([property: JsonPropertyName("message_id")] long? MessageId);
+    private sealed record TelegramMessage(
+        [property: JsonPropertyName("message_id")]
+        long? MessageId);
 
-    private sealed record ResponseParameters([property: JsonPropertyName("retry_after")] int? RetryAfter);
+    private sealed record ResponseParameters(
+        [property: JsonPropertyName("retry_after")]
+        int? RetryAfter);
 }

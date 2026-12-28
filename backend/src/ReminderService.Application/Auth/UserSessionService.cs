@@ -5,7 +5,9 @@ using ReminderService.Domain.Entities;
 namespace ReminderService.Application.Auth;
 
 public sealed class UserSessionService(
-    IUserSessionRepository sessions, ISecretTokenService tokens, TimeProvider timeProvider)
+    IUserSessionRepository sessions,
+    ISecretTokenService tokens,
+    TimeProvider timeProvider)
 {
     // Вызывается внутри общей транзакции регистрации или входа.
     internal async Task<AuthenticatedUser> ReplaceAsync(
@@ -16,7 +18,7 @@ public sealed class UserSessionService(
         SecretTokenFormat.Validate(token);
         var session = new UserSession(Guid.NewGuid(), user.Id, tokens.HashToken(token), timeProvider.GetUtcNow());
         await sessions.AddAsync(session, cancellationToken);
-        return new(user, token, session.ExpiresAt);
+        return new AuthenticatedUser(user, token, session.ExpiresAt);
     }
 
     internal async Task RevokeAsync(string? token, CancellationToken cancellationToken)

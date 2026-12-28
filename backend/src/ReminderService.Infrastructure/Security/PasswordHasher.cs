@@ -26,9 +26,9 @@ internal sealed class PasswordHasher : IPasswordHasher
 
         Span<byte> payload = stackalloc byte[SaltSize + HashSize];
         var isValid = passwordHash is not null
-            && passwordHash.StartsWith(Prefix, StringComparison.Ordinal)
-            && Convert.TryFromBase64Chars(passwordHash.AsSpan(Prefix.Length), payload, out var written)
-            && written == payload.Length;
+                      && passwordHash.StartsWith(Prefix, StringComparison.Ordinal)
+                      && Convert.TryFromBase64Chars(passwordHash.AsSpan(Prefix.Length), payload, out var written)
+                      && written == payload.Length;
 
         // Missing and malformed hashes still incur the same key derivation cost.
         if (!isValid)

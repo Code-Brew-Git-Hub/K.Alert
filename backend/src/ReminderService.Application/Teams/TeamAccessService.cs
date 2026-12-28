@@ -27,7 +27,7 @@ public sealed class TeamAccessService(ITeamRepository teams, ITeamMemberReposito
     {
         await RequireMemberAsync(teamId, currentUserId, cancellationToken);
         var member = await members.GetAsync(teamId, currentUserId, cancellationToken)
-            ?? throw new ApplicationErrorException(ApplicationError.TeamNotFound, "Команда не найдена.");
+                     ?? throw new ApplicationErrorException(ApplicationError.TeamNotFound, "Команда не найдена.");
         if (member.Role != TeamRole.Owner)
             throw new ApplicationErrorException(ApplicationError.Forbidden, "Действие доступно владельцу команды.");
     }

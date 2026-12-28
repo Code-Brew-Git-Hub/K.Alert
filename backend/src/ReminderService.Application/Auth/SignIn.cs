@@ -5,7 +5,10 @@ using ReminderService.Application.Errors;
 namespace ReminderService.Application.Auth;
 
 public sealed class SignIn(
-    IUserAuthStore users, IPasswordHasher passwords, UserSessionService sessions, ITransactionRunner transactions)
+    IUserAuthStore users,
+    IPasswordHasher passwords,
+    UserSessionService sessions,
+    ITransactionRunner transactions)
 {
     public async Task<AuthenticatedUser> ExecuteAsync(
         string? email, string? password, string? previousSessionToken = null,

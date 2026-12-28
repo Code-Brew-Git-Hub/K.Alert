@@ -11,12 +11,12 @@ internal sealed class DeliveryRepository(ReminderServiceDbContext dbContext) : I
     {
         dbContext.RequireTransaction();
         var rows = await dbContext.Deliveries.FromSql($"""
-            SELECT d.* FROM deliveries d
-            JOIN reminder_occurrences o ON o.id = d.occurrence_id
-            JOIN reminders r ON r.id = o.reminder_id
-            WHERE d.id = {deliveryId} AND r.team_id = {teamId}
-            FOR UPDATE OF d
-            """).ToListAsync(cancellationToken);
+                                                       SELECT d.* FROM deliveries d
+                                                       JOIN reminder_occurrences o ON o.id = d.occurrence_id
+                                                       JOIN reminders r ON r.id = o.reminder_id
+                                                       WHERE d.id = {deliveryId} AND r.team_id = {teamId}
+                                                       FOR UPDATE OF d
+                                                       """).ToListAsync(cancellationToken);
         var delivery = rows.SingleOrDefault();
         if (delivery is null)
             return null;
@@ -30,8 +30,8 @@ internal sealed class DeliveryRepository(ReminderServiceDbContext dbContext) : I
     {
         dbContext.RequireTransaction();
         var rows = await dbContext.Deliveries.FromSql($"""
-            SELECT * FROM deliveries WHERE id = {deliveryId} FOR UPDATE
-            """).ToListAsync(cancellationToken);
+                                                       SELECT * FROM deliveries WHERE id = {deliveryId} FOR UPDATE
+                                                       """).ToListAsync(cancellationToken);
         return rows.SingleOrDefault();
     }
 
@@ -41,14 +41,14 @@ internal sealed class DeliveryRepository(ReminderServiceDbContext dbContext) : I
         dbContext.RequireTransaction();
         var utc = readyAt.ToUniversalTime();
         var deliveries = await dbContext.Deliveries.FromSql($"""
-            SELECT d.* FROM deliveries d
-            JOIN reminder_occurrences o ON o.id = d.occurrence_id
-            WHERE (d.status IN ('Pending', 'RetryScheduled') AND d.next_attempt_at <= {utc})
-                OR (d.status = 'Processing' AND d.lease_until <= {utc})
-            ORDER BY o.scheduled_at, d.id
-            LIMIT {maxCount}
-            FOR UPDATE OF d SKIP LOCKED
-            """).ToListAsync(cancellationToken);
+                                                             SELECT d.* FROM deliveries d
+                                                             JOIN reminder_occurrences o ON o.id = d.occurrence_id
+                                                             WHERE (d.status IN ('Pending', 'RetryScheduled') AND d.next_attempt_at <= {utc})
+                                                                 OR (d.status = 'Processing' AND d.lease_until <= {utc})
+                                                             ORDER BY o.scheduled_at, d.id
+                                                             LIMIT {maxCount}
+                                                             FOR UPDATE OF d SKIP LOCKED
+                                                             """).ToListAsync(cancellationToken);
         if (deliveries.Count == 0)
             return [];
 
@@ -56,7 +56,8 @@ internal sealed class DeliveryRepository(ReminderServiceDbContext dbContext) : I
         var occurrences = await dbContext.ReminderOccurrences.AsNoTracking()
             .Where(occurrence => occurrenceIds.Contains(occurrence.Id))
             .ToDictionaryAsync(occurrence => occurrence.Id, cancellationToken);
-        return deliveries.Select(delivery => new DeliveryForClaim(delivery, occurrences[delivery.OccurrenceId])).ToArray();
+        return deliveries.Select(delivery => new DeliveryForClaim(delivery, occurrences[delivery.OccurrenceId]))
+            .ToArray();
     }
 
     public async Task AddAsync(Delivery delivery, CancellationToken cancellationToken)
