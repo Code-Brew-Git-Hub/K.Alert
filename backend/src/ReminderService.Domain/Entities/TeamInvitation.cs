@@ -43,7 +43,7 @@ public class TeamInvitation
     {
         DomainValidator.ValidateId(userId, "Идентификатор пользователя");
         DomainValidator.ValidateActionTime(acceptedAt, CreatedAt);
-        ValidateAcceptance(acceptedAt);
+        ValidateCanAccept(acceptedAt);
 
         AcceptedByUserId = userId;
         AcceptedAt = acceptedAt;
@@ -52,7 +52,7 @@ public class TeamInvitation
     public void Revoke(DateTimeOffset revokedAt)
     {
         DomainValidator.ValidateActionTime(revokedAt, CreatedAt);
-        ValidateRevocation();
+        ValidateCanRevoke();
 
         if (RevokedAt.HasValue || revokedAt >= ExpiresAt)
             return;
@@ -60,7 +60,7 @@ public class TeamInvitation
         RevokedAt = revokedAt;
     }
 
-    private void ValidateAcceptance(DateTimeOffset acceptedAt)
+    private void ValidateCanAccept(DateTimeOffset acceptedAt)
     {
         if (AcceptedAt.HasValue)
             throw new DomainRuleException(
@@ -78,7 +78,7 @@ public class TeamInvitation
                 "Срок действия приглашения истёк.");
     }
 
-    private void ValidateRevocation()
+    private void ValidateCanRevoke()
     {
         if (AcceptedAt.HasValue)
             throw new DomainRuleException(

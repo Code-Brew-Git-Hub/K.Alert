@@ -42,7 +42,7 @@ public class DeliveryChannel
     public void Rename(string name)
     {
         ValidateNotDeleted();
-        Name = ValidateAndNormalizeNewName(name);
+        Name = ValidateAndNormalizeCustomName(name);
     }
 
     public void Enable()
@@ -97,7 +97,7 @@ public class DeliveryChannel
                 "Указан неизвестный тип канала.");
     }
 
-    private static string ValidateAndNormalizeNewName(string name)
+    private static string ValidateAndNormalizeCustomName(string name)
     {
         var normalizedName = ValidateAndNormalizeName(name);
 

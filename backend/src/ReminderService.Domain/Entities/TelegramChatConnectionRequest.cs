@@ -48,7 +48,7 @@ public class TelegramChatConnectionRequest
         string chatTitle,
         DateTimeOffset now)
     {
-        ValidateChat(chatId, chatTitle);
+        ValidateChatDetails(chatId, chatTitle);
         DomainValidator.ValidateActionTime(now, CreatedAt);
 
         // Вебхук может доставляться повторно.
@@ -70,18 +70,18 @@ public class TelegramChatConnectionRequest
 
         if (CompletedAt.HasValue)
         {
-            ValidateCompletedChannel(channelId);
+            ValidateRepeatedCompletion(channelId);
 
             return;
         }
 
-        ValidateChatSelection();
+        ValidateChatSelected();
 
         CompletedAt = completedAt;
         ChannelId = channelId;
     }
 
-    private static void ValidateChat(long chatId, string chatTitle)
+    private static void ValidateChatDetails(long chatId, string chatTitle)
     {
         if (chatId >= 0)
             throw new ArgumentOutOfRangeException(
@@ -95,7 +95,7 @@ public class TelegramChatConnectionRequest
                 nameof(chatTitle));
     }
 
-    private void ValidateCompletedChannel(Guid channelId)
+    private void ValidateRepeatedCompletion(Guid channelId)
     {
         if (ChannelId != channelId)
             throw new DomainRuleException(
@@ -103,7 +103,7 @@ public class TelegramChatConnectionRequest
                 "Запрос уже завершён с другим каналом.");
     }
 
-    private void ValidateChatSelection()
+    private void ValidateChatSelected()
     {
         if (!ChatId.HasValue)
             throw new DomainRuleException(
