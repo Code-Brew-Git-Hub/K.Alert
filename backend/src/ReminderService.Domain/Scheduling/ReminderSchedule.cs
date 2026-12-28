@@ -1,4 +1,5 @@
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.Domain.Scheduling;
 
@@ -18,40 +19,39 @@ public sealed record ReminderSchedule(
         DateOnly? endLocalDate)
     {
         if (string.IsNullOrWhiteSpace(timeZoneId))
-            throw new ArgumentException(
-                "Часовой пояс не должен быть пустым.",
-                nameof(timeZoneId));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidTimeZoneId,
+                "Часовой пояс не должен быть пустым.");
 
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var timeZone)
             || !timeZone.HasIanaId)
-            throw new ArgumentException(
-                "Укажите поддерживаемый идентификатор часового пояса IANA.",
-                nameof(timeZoneId));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidTimeZoneId,
+                "Укажите поддерживаемый идентификатор часового пояса IANA.");
 
         if (!Enum.IsDefined(repeatUnit))
-            throw new ArgumentOutOfRangeException(
-                nameof(repeatUnit),
-                repeatUnit,
+            throw new DomainValidationException(
+                DomainValidationError.InvalidRepeatUnit,
                 "Указана неизвестная единица повторения.");
 
         if (repeatUnit == RepeatUnit.None)
         {
             if (repeatInterval.HasValue)
-                throw new ArgumentException(
-                    "Для разового напоминания интервал должен отсутствовать.",
-                    nameof(repeatInterval));
+                throw new DomainValidationException(
+                    DomainValidationError.InvalidRepeatInterval,
+                    "Для разового напоминания интервал должен отсутствовать.");
         }
         else if (!repeatInterval.HasValue || repeatInterval.Value < 1)
         {
-            throw new ArgumentException(
-                "Интервал повторения должен быть не меньше единицы.",
-                nameof(repeatInterval));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidRepeatInterval,
+                "Интервал повторения должен быть не меньше единицы.");
         }
 
         if (endLocalDate.HasValue && endLocalDate.Value < startLocalDate)
-            throw new ArgumentException(
-                "Дата окончания не может быть раньше даты начала.",
-                nameof(endLocalDate));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidEndLocalDate,
+                "Дата окончания не может быть раньше даты начала.");
 
         return timeZone;
     }

@@ -109,17 +109,17 @@ public class TeamInvitation
     private void ValidateAcceptance(DateTimeOffset acceptedAt)
     {
         if (AcceptedAt.HasValue)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.InvitationAlreadyAccepted,
                 "Приглашение уже использовано.");
 
         if (RevokedAt.HasValue)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.InvitationRevoked,
                 "Приглашение отозвано.");
 
         if (acceptedAt >= ExpiresAt)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.InvitationExpired,
                 "Срок действия приглашения истёк.");
     }
@@ -127,7 +127,7 @@ public class TeamInvitation
     private void ValidateRevocation()
     {
         if (AcceptedAt.HasValue)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.InvitationAlreadyAccepted,
                 "Нельзя отозвать использованное приглашение.");
     }

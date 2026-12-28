@@ -1,4 +1,5 @@
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.Domain.Entities;
 
@@ -35,9 +36,8 @@ public class TeamMember
     private static void ValidateRole(TeamRole role)
     {
         if (!Enum.IsDefined(role))
-            throw new ArgumentOutOfRangeException(
-                nameof(role),
-                role,
+            throw new DomainValidationException(
+                DomainValidationError.InvalidRole,
                 "Указана неизвестная роль участника команды.");
     }
 

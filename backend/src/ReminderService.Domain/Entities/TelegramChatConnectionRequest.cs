@@ -122,7 +122,7 @@ public class TelegramChatConnectionRequest
     private void ValidateCompletedChannel(Guid channelId)
     {
         if (ChannelId != channelId)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.ConnectionRequestAlreadyCompleted,
                 "Запрос уже завершён с другим каналом.");
     }
@@ -130,7 +130,7 @@ public class TelegramChatConnectionRequest
     private void ValidateChatSelection()
     {
         if (!ChatId.HasValue)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.ChatNotSelected,
                 "Перед завершением подключения необходимо выбрать группу.");
     }

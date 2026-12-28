@@ -202,7 +202,7 @@ public class Reminder
     private void ValidateNotDeleted()
     {
         if (Status == ReminderStatus.Deleted)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.ReminderDeleted,
                 "Нельзя изменить удалённое напоминание.");
     }
@@ -228,9 +228,9 @@ public class Reminder
             DateTimeOffset.MinValue);
 
         if (!firstOccurrenceAt.HasValue || firstOccurrenceAt.Value <= now)
-            throw new ArgumentException(
-                "Первое срабатывание расписания должно быть строго в будущем.",
-                "startLocalDate");
+            throw new DomainValidationException(
+                DomainValidationError.InvalidStartLocalDate,
+                "Первое срабатывание расписания должно быть строго в будущем.");
 
         return firstOccurrenceAt.Value;
     }
@@ -238,7 +238,7 @@ public class Reminder
     private void ValidateScheduleEditable()
     {
         if (Status is not (ReminderStatus.Active or ReminderStatus.Paused))
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.InvalidReminderState,
                 "Операция доступна только для активного напоминания " +
                 "или напоминания на паузе.");
@@ -261,31 +261,31 @@ public class Reminder
     private static void ValidateContent(string title, string text)
     {
         if (string.IsNullOrWhiteSpace(title))
-            throw new ArgumentException(
-                "Название напоминания не должно быть пустым.",
-                nameof(title));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidTitle,
+                "Название напоминания не должно быть пустым.");
 
         if (string.IsNullOrWhiteSpace(text))
-            throw new ArgumentException(
-                "Текст напоминания не должен быть пустым.",
-                nameof(text));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidText,
+                "Текст напоминания не должен быть пустым.");
 
         var normalizedTitle = title.Trim();
 
         if (normalizedTitle.Length > 200)
-            throw new ArgumentException(
-                "Название не должно быть длиннее 200 единиц UTF-16.",
-                nameof(title));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidTitle,
+                "Название не должно быть длиннее 200 единиц UTF-16.");
 
         if (normalizedTitle.IndexOfAny(['\r', '\n', '\v', '\f', '\u0085', '\u2028', '\u2029']) >= 0)
-            throw new ArgumentException(
-                "Название не должно содержать переносы строк.",
-                nameof(title));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidTitle,
+                "Название не должно содержать переносы строк.");
 
         if (text.Length > 3800)
-            throw new ArgumentException(
-                "Текст не должен быть длиннее 3800 единиц UTF-16.",
-                nameof(text));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidText,
+                "Текст не должен быть длиннее 3800 единиц UTF-16.");
     }
 
     private static void ValidateId(Guid id)
@@ -315,7 +315,7 @@ public class Reminder
     private void ValidateResumeState()
     {
         if (Status != ReminderStatus.Paused)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.InvalidReminderState,
                 "Возобновить можно только напоминание на паузе.");
     }
@@ -323,7 +323,7 @@ public class Reminder
     private DateTimeOffset ValidateNextOccurrence(DateTimeOffset updatedAt)
     {
         return ScheduleCalculator.FindAfter(GetSchedule(), updatedAt)
-               ?? throw new DomainException(
+               ?? throw new DomainRuleException(
                    DomainError.NoFutureOccurrences,
                    "В расписании нет будущих срабатываний.");
     }
@@ -331,7 +331,7 @@ public class Reminder
     private DateTimeOffset ValidateScheduleAdvance(DateTimeOffset updatedAt)
     {
         if (Status != ReminderStatus.Active)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.InvalidReminderState,
                 "Продвинуть можно только активное расписание.");
 
@@ -339,7 +339,7 @@ public class Reminder
 
         var currentOccurrenceAt = NextOccurrenceAt!.Value;
         if (updatedAt < currentOccurrenceAt)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.InvalidReminderState,
                 "Время текущего срабатывания ещё не наступило.");
 

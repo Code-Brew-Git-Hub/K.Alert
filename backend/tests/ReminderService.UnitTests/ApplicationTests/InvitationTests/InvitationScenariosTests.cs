@@ -329,7 +329,7 @@ public class InvitationScenariosTests
 
     private static void AssertDomainError(Func<Task> action, DomainError expected)
     {
-        var error = Assert.ThrowsAsync<DomainException>(async () => await action());
+        var error = Assert.ThrowsAsync<DomainRuleException>(async () => await action());
         Assert.That(error!.Error, Is.EqualTo(expected));
     }
 

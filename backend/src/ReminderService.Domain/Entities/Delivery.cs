@@ -203,7 +203,7 @@ public class Delivery
                           : LastError == error);
 
         if (!matches)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.DeliveryResultConflict,
                 "Для этой попытки уже сохранён другой результат.");
     }
@@ -278,7 +278,7 @@ public class Delivery
             && LeaseUntil.Value <= now;
 
         if (!isReady && !isLeaseExpired)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.InvalidDeliveryState,
                 "Доставка пока недоступна для захвата.");
 
@@ -299,7 +299,7 @@ public class Delivery
     private void ValidateResumeState()
     {
         if (Status != DeliveryStatus.Blocked)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.InvalidDeliveryState,
                 "Возобновить можно только заблокированную доставку.");
     }
@@ -307,7 +307,7 @@ public class Delivery
     private void ValidateCancellationState()
     {
         if (Status != DeliveryStatus.Blocked)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.InvalidDeliveryState,
                 "Отменить можно только заблокированную доставку.");
     }
@@ -315,7 +315,7 @@ public class Delivery
     private void ValidateClaimToken(Guid claimToken)
     {
         if (ClaimToken != claimToken)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.DeliveryClaimMismatch,
                 "Токен захвата не соответствует текущему.");
     }
@@ -323,14 +323,14 @@ public class Delivery
     private void ValidateActiveLease(DateTimeOffset now)
     {
         if (Status != DeliveryStatus.Processing)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.InvalidDeliveryState,
                 "Доставка не находится в обработке.");
 
         ValidateChangeTime(now);
 
         if (!LeaseUntil.HasValue || LeaseUntil.Value <= now)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.DeliveryClaimExpired,
                 "Срок захвата доставки истёк.");
     }

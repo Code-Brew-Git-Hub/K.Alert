@@ -99,9 +99,27 @@ internal sealed class ApiExceptionMiddleware(RequestDelegate next, ILogger<ApiEx
                         "no_active_channels", applicationError.Message);
             }
 
-        if (exception is DomainException domainError)
+        if (exception is DomainValidationException invalid && Enum.IsDefined(invalid.Error))
+            return ApiResponse.Validation(context, ApplicationValidationException.FromDomain(invalid).Errors);
+
+        if (exception is DomainRuleException domainError)
             switch (domainError.Error)
             {
+                case DomainError.DeliveryChannelDeleted:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict,
+                        "delivery_channel_deleted", domainError.Message);
+                case DomainError.ReminderDeleted:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict,
+                        "reminder_deleted", domainError.Message);
+                case DomainError.ConnectionRequestExpired:
+                    return ApiResponse.Error(context, StatusCodes.Status410Gone,
+                        "connection_request_expired", domainError.Message);
+                case DomainError.ChatNotSelected:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict,
+                        "chat_not_selected", domainError.Message);
+                case DomainError.ConnectionRequestAlreadyCompleted:
+                    return ApiResponse.Error(context, StatusCodes.Status409Conflict,
+                        "connection_request_already_completed", domainError.Message);
                 case DomainError.InvitationAlreadyAccepted:
                     return ApiResponse.Error(context, StatusCodes.Status409Conflict,
                         "invitation_already_accepted", domainError.Message);

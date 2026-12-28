@@ -1,6 +1,7 @@
 using ReminderService.Application.Abstractions.Persistence;
 using ReminderService.Application.Errors;
 using ReminderService.Domain.Entities;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.Application.Reminders;
 
@@ -47,12 +48,9 @@ public sealed class CreateReminder(
                     command.RepeatUnit, command.RepeatInterval, command.EndLocalDate,
                     currentUserId, now);
             }
-            catch (ArgumentException exception) when (exception.ParamName is
-                                                          "title" or "text" or "startLocalDate" or "timeZoneId"
-                                                          or "repeatUnit" or "repeatInterval" or "endLocalDate")
+            catch (DomainValidationException exception)
             {
-                // Переводим только отказы конструктора по пользовательским полям.
-                throw new ApplicationValidationException(exception.ParamName, exception.Message);
+                throw ApplicationValidationException.FromDomain(exception);
             }
 
             await reminders.AddAsync(reminder, token);

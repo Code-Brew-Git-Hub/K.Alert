@@ -358,7 +358,7 @@ public class TelegramChatConnectionRequestTests
         var action = () =>
             request.Complete(ChannelId, CreatedAt.AddMinutes(1));
 
-        action.Should().Throw<DomainException>()
+        action.Should().Throw<DomainRuleException>()
             .Which.Error.Should().Be(DomainError.ChatNotSelected);
 
         request.ChannelId.Should().BeNull();
@@ -410,7 +410,7 @@ public class TelegramChatConnectionRequestTests
             AnotherChannelId,
             CreatedAt.AddMinutes(2));
 
-        action.Should().Throw<DomainException>()
+        action.Should().Throw<DomainRuleException>()
             .Which.Error.Should().Be(DomainError.ConnectionRequestAlreadyCompleted);
 
         request.ChannelId.Should().Be(ChannelId);

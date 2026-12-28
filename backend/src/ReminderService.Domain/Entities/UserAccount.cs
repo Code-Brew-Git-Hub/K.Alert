@@ -1,4 +1,6 @@
 using System.Net.Mail;
+using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.Domain.Entities;
 
@@ -25,16 +27,16 @@ public class UserAccount
     private static void ValidateEmail(string email)
     {
         if (string.IsNullOrWhiteSpace(email))
-            throw new ArgumentException(
-                "Email не должен быть пустым.",
-                nameof(email));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidEmail,
+                "Email не должен быть пустым.");
 
         var normalizedEmail = email.Trim();
 
         if (normalizedEmail.Length > 254)
-            throw new ArgumentException(
-                "Email не должен быть длиннее 254 символов.",
-                nameof(email));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidEmail,
+                "Email не должен быть длиннее 254 символов.");
 
         if (normalizedEmail.Any(char.IsControl)
             || !MailAddress.TryCreate(normalizedEmail, out var address)
@@ -43,9 +45,9 @@ public class UserAccount
                 address.Address,
                 normalizedEmail,
                 StringComparison.Ordinal))
-            throw new ArgumentException(
-                "Укажите один корректный email без отображаемого имени.",
-                nameof(email));
+            throw new DomainValidationException(
+                DomainValidationError.InvalidEmail,
+                "Укажите один корректный email без отображаемого имени.");
     }
 
     private static void ValidateUserId(Guid userId)

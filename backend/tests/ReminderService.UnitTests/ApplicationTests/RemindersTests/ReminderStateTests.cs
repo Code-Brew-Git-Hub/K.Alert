@@ -97,7 +97,7 @@ public class ReminderStateTests
         storage.Saved = Reminder(repeating: false);
         storage.Saved.Pause(CreatedAt);
         var before = ReminderDetails.From(storage.Saved);
-        var error = Assert.ThrowsAsync<DomainException>(() => resume.ExecuteAsync(Command(), userId));
+        var error = Assert.ThrowsAsync<DomainRuleException>(() => resume.ExecuteAsync(Command(), userId));
         Assert.That(error!.Error, Is.EqualTo(DomainError.NoFutureOccurrences));
         Assert.That(ReminderDetails.From(storage.Saved), Is.EqualTo(before));
     }
@@ -118,7 +118,7 @@ public class ReminderStateTests
     public void CompletedReminder_RejectsPauseAndResume(string action)
     {
         storage.Saved = Reminder(ReminderStatus.Completed);
-        var error = Assert.ThrowsAsync<DomainException>(() => Invoke(action));
+        var error = Assert.ThrowsAsync<DomainRuleException>(() => Invoke(action));
         Assert.That(error!.Error, Is.EqualTo(DomainError.InvalidReminderState));
     }
 
