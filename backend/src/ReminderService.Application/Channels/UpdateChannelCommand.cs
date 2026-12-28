@@ -4,7 +4,9 @@ using ReminderService.Application.Errors;
 namespace ReminderService.Application.Channels;
 
 public sealed record UpdateChannelCommand(
-    Guid TeamId, Guid ChannelId, OptionalField<string> Name = default,
+    Guid TeamId,
+    Guid ChannelId,
+    OptionalField<string> Name = default,
     OptionalField<bool?> IsEnabled = default)
 {
     internal void Validate()

@@ -14,10 +14,10 @@ public class ManageBlockedDeliveryTests
     private static readonly DateTimeOffset Now = CreatedAt.AddHours(1);
     private readonly Guid teamId = Guid.NewGuid();
     private readonly Guid userId = Guid.NewGuid();
-    private Storage storage = null!;
+    private CancelBlockedDelivery cancel = null!;
     private Clock clock = null!;
     private ResumeBlockedDelivery resume = null!;
-    private CancelBlockedDelivery cancel = null!;
+    private Storage storage = null!;
 
     [SetUp]
     public void SetUp()
@@ -121,6 +121,7 @@ public class ManageBlockedDeliveryTests
                     break;
             }
         }
+
         storage.Saved = delivery;
         AssertDomainError(shouldResume);
         Assert.That(storage.Saved.Status, Is.EqualTo(status));
@@ -215,32 +216,36 @@ public class ManageBlockedDeliveryTests
         Assert.That(error!.Error, Is.EqualTo(DomainError.InvalidDeliveryState));
     }
 
-    private Task<DeliveryDetails> Execute(bool shouldResume, Guid? id = null, CancellationToken cancellationToken = default)
-        => shouldResume
+    private Task<DeliveryDetails> Execute(bool shouldResume, Guid? id = null,
+        CancellationToken cancellationToken = default)
+    {
+        return shouldResume
             ? resume.ExecuteAsync(teamId, id ?? storage.Saved!.Id, userId, cancellationToken)
             : cancel.ExecuteAsync(teamId, id ?? storage.Saved!.Id, userId, cancellationToken);
+    }
 
-    private static Delivery NewDelivery() => new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-        ChannelType.Telegram, "{\"chatId\":\"-1001234567890\"}", CreatedAt);
+    private static Delivery NewDelivery()
+    {
+        return new Delivery(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            ChannelType.Telegram, "{\"chatId\":\"-1001234567890\"}", CreatedAt);
+    }
 
     private sealed class Clock : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = ManageBlockedDeliveryTests.Now;
-        public override DateTimeOffset GetUtcNow() => Now;
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            return Now;
+        }
     }
 
     private sealed class Storage : ITeamRepository, ITeamMemberRepository, IDeliveryRepository, ITransactionRunner
     {
-        public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-        public Task<int> CountOwnersAsync(Guid teamId, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-        public Task RemoveAsync(TeamMember member, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-
-        public Task AddAsync(Team entity, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken) => throw new NotSupportedException();
+        private Guid lockedTeamId;
+        private bool teamLocked;
+        private bool transactionActive;
+        private Delivery? working;
 
         public Delivery? Saved { get; set; }
         public Guid DeliveryTeamId { get; set; }
@@ -253,10 +258,75 @@ public class ManageBlockedDeliveryTests
         public bool Committed { get; private set; }
         public int TransactionCount { get; private set; }
         public Exception? CommitFailure { get; set; }
-        private bool transactionActive;
-        private bool teamLocked;
-        private Guid lockedTeamId;
-        private Delivery? working;
+
+        public Task<DeliveryForManagement?> GetForTeamUpdateAsync(
+            Guid teamId, Guid deliveryId, CancellationToken cancellationToken)
+        {
+            Assert.That(transactionActive && teamLocked && IsMember, Is.True);
+            Assert.That(teamId, Is.EqualTo(lockedTeamId));
+            DeliveryRead = true;
+            var result = working?.Id == deliveryId && DeliveryTeamId == teamId
+                ? new DeliveryForManagement(working, ChannelName)
+                : null;
+            return Task.FromResult(result);
+        }
+
+        public Task<Delivery?> GetForUpdateAsync(Guid deliveryId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<DeliveryForClaim>> ListReadyForUpdateAsync(
+            DateTimeOffset readyAt, int maxCount, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task AddAsync(Delivery delivery, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<int> CountOwnersAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task RemoveAsync(TeamMember member, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<bool> IsMemberAsync(Guid id, Guid currentUserId, CancellationToken cancellationToken)
+        {
+            Assert.That(teamLocked, Is.True);
+            Assert.That(id, Is.EqualTo(lockedTeamId));
+            CheckedUserId = currentUserId;
+            return Task.FromResult(IsMember);
+        }
+
+        public Task AddAsync(Team entity, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<bool> LockAsync(Guid id, CancellationToken cancellationToken)
+        {
+            Assert.That(transactionActive, Is.True);
+            teamLocked = TeamExists;
+            lockedTeamId = id;
+            return Task.FromResult(TeamExists);
+        }
 
         public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
         {
@@ -281,39 +351,6 @@ public class ManageBlockedDeliveryTests
                 transactionActive = false;
             }
         }
-
-        public Task<bool> LockAsync(Guid id, CancellationToken cancellationToken)
-        {
-            Assert.That(transactionActive, Is.True);
-            teamLocked = TeamExists;
-            lockedTeamId = id;
-            return Task.FromResult(TeamExists);
-        }
-
-        public Task<bool> IsMemberAsync(Guid id, Guid currentUserId, CancellationToken cancellationToken)
-        {
-            Assert.That(teamLocked, Is.True);
-            Assert.That(id, Is.EqualTo(lockedTeamId));
-            CheckedUserId = currentUserId;
-            return Task.FromResult(IsMember);
-        }
-
-        public Task<DeliveryForManagement?> GetForTeamUpdateAsync(
-            Guid teamId, Guid deliveryId, CancellationToken cancellationToken)
-        {
-            Assert.That(transactionActive && teamLocked && IsMember, Is.True);
-            Assert.That(teamId, Is.EqualTo(lockedTeamId));
-            DeliveryRead = true;
-            DeliveryForManagement? result = working?.Id == deliveryId && DeliveryTeamId == teamId
-                ? new DeliveryForManagement(working, ChannelName) : null;
-            return Task.FromResult(result);
-        }
-
-        public Task<Delivery?> GetForUpdateAsync(Guid deliveryId, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-        public Task<IReadOnlyList<DeliveryForClaim>> ListReadyForUpdateAsync(
-            DateTimeOffset readyAt, int maxCount, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task AddAsync(Delivery delivery, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         private static Delivery Copy(Delivery source)
         {

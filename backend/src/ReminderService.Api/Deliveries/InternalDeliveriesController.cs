@@ -18,7 +18,8 @@ public sealed class InternalDeliveriesController(ClaimDeliveries claim, ReportDe
 {
     [HttpPost("claim")]
     public async Task<IActionResult> Claim(
-        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ClaimDeliveriesRequest? request,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)]
+        ClaimDeliveriesRequest? request,
         CancellationToken cancellationToken)
     {
         if (request is null && HttpContext.Features.Get<IHttpRequestBodyDetectionFeature>()?.CanHaveBody == true)
@@ -26,10 +27,11 @@ public sealed class InternalDeliveriesController(ClaimDeliveries claim, ReportDe
 
         var jobs = await claim.ExecuteAsync(request?.MaxCount ?? 1, cancellationToken);
         var items = jobs.Select(job => new ClaimedDeliveryItem(job.DeliveryId, job.OccurrenceId,
-            ApiTimestamp.ToUtc(job.ScheduledAt), job.ChannelType.ToString(),
-            JsonSerializer.Deserialize<DeliveryDestination>(job.Destination)
+                ApiTimestamp.ToUtc(job.ScheduledAt), job.ChannelType.ToString(),
+                JsonSerializer.Deserialize<DeliveryDestination>(job.Destination)
                 ?? throw new InvalidOperationException("Delivery destination is missing."),
-            job.TitleSnapshot, job.TextSnapshot, job.AttemptCount, job.ClaimToken, ApiTimestamp.ToUtc(job.LeaseUntil)))
+                job.TitleSnapshot, job.TextSnapshot, job.AttemptCount, job.ClaimToken,
+                ApiTimestamp.ToUtc(job.LeaseUntil)))
             .ToArray();
         return ApiResponse.Success(HttpContext, new ClaimedDeliveryBatch(items));
     }
@@ -49,11 +51,14 @@ public sealed class InternalDeliveriesController(ClaimDeliveries claim, ReportDe
         if (request.SentAt is not null)
         {
             if (!ApiTimestamp.TryParseUtc(request.SentAt, out var value))
-                throw new ApplicationValidationException("sentAt", "Укажите дату и время ISO 8601 в UTC с суффиксом Z.");
+                throw new ApplicationValidationException("sentAt",
+                    "Укажите дату и время ISO 8601 в UTC с суффиксом Z.");
             sentAt = value;
         }
 
-        var error = request.Error is { } failure ? new DeliveryFailure(failure.Code ?? "", failure.Message ?? "") : null;
+        var error = request.Error is { } failure
+            ? new DeliveryFailure(failure.Code ?? "", failure.Message ?? "")
+            : null;
         await report.ExecuteAsync(new ReportDeliveryResultCommand(deliveryId, request.ClaimToken, outcome, sentAt,
             request.ExternalMessageId, error, request.RetryAfterSeconds), cancellationToken);
         return NoContent();

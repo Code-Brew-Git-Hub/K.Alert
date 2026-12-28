@@ -4,7 +4,9 @@ using ReminderService.Application.Teams;
 namespace ReminderService.Application.Channels;
 
 public sealed class UpdateChannel(
-    IDeliveryChannelRepository channels, TeamAccessService teamAccess, ITransactionRunner transactions)
+    IDeliveryChannelRepository channels,
+    TeamAccessService teamAccess,
+    ITransactionRunner transactions)
 {
     public Task<ChannelDetails> ExecuteAsync(
         UpdateChannelCommand command, Guid currentUserId, CancellationToken cancellationToken = default)
@@ -16,7 +18,7 @@ public sealed class UpdateChannel(
         {
             await teamAccess.RequireOwnerAsync(command.TeamId, currentUserId, token);
             var channel = await channels.GetForTeamUpdateAsync(command.TeamId, command.ChannelId, token)
-                ?? throw ChannelValidation.NotFound();
+                          ?? throw ChannelValidation.NotFound();
             token.ThrowIfCancellationRequested();
             if (command.Name.IsSpecified)
                 channel.Rename(command.Name.Value!);
@@ -25,6 +27,7 @@ public sealed class UpdateChannel(
                 if (command.IsEnabled.Value == true) channel.Enable();
                 else channel.Disable();
             }
+
             return ChannelDetails.From(channel);
         }, cancellationToken);
     }

@@ -14,7 +14,10 @@ namespace ReminderService.Api.Teams;
 [Route("api/v1/teams/{teamId}")]
 [ServiceFilter(typeof(ValidateCsrfFilter))]
 public sealed class TeamMembersController(
-    ListTeamMembers listMembers, ChangeMemberRole changeRole, RemoveTeamMember removeMember, LeaveTeam leaveTeam)
+    ListTeamMembers listMembers,
+    ChangeMemberRole changeRole,
+    RemoveTeamMember removeMember,
+    LeaveTeam leaveTeam)
     : ControllerBase
 {
     private Guid CurrentUserId => HttpContext.Features.Get<UserDetails>()!.Id;
@@ -55,8 +58,11 @@ public sealed class TeamMembersController(
         return NoContent();
     }
 
-    private static MemberResponse ToResponse(TeamMemberDetails member) =>
-        new(member.UserId, member.DisplayName, member.Role.ToString(), ApiTimestamp.ToUtc(member.JoinedAt));
+    private static MemberResponse ToResponse(TeamMemberDetails member)
+    {
+        return new MemberResponse(member.UserId, member.DisplayName, member.Role.ToString(),
+            ApiTimestamp.ToUtc(member.JoinedAt));
+    }
 
     public sealed record ChangeRoleRequest(string? Role);
 

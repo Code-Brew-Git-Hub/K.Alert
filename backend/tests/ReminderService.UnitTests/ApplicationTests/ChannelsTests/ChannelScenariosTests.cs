@@ -11,28 +11,28 @@ namespace ReminderService.UnitTests.ApplicationTests.ChannelsTests;
 public class ChannelScenariosTests
 {
     private static readonly DateTimeOffset Created = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
-    private readonly Guid team = Guid.NewGuid();
-    private readonly Guid owner = Guid.NewGuid();
     private readonly Guid member = Guid.NewGuid();
-    private Storage storage = null!;
+    private readonly Guid owner = Guid.NewGuid();
+    private readonly Guid team = Guid.NewGuid();
     private DeliveryChannel channel = null!;
-    private ListChannels list = null!;
-    private GetChannel get = null!;
-    private UpdateChannel update = null!;
     private DeleteChannel delete = null!;
+    private GetChannel get = null!;
+    private ListChannels list = null!;
+    private Storage storage = null!;
+    private UpdateChannel update = null!;
 
     [SetUp]
     public void SetUp()
     {
         storage = new Storage();
-        storage.Members.Add(new(team, owner, TeamRole.Owner, Created));
-        storage.Members.Add(new(team, member, TeamRole.Member, Created));
+        storage.Members.Add(new TeamMember(team, owner, TeamRole.Owner, Created));
+        storage.Members.Add(new TeamMember(team, member, TeamRole.Member, Created));
         channel = Seed(team);
         var access = new TeamAccessService(storage, storage);
-        list = new(storage, access, storage);
-        get = new(storage, access, storage);
-        update = new(storage, access, storage);
-        delete = new(storage, access, storage, new Clock());
+        list = new ListChannels(storage, access, storage);
+        get = new GetChannel(storage, access, storage);
+        update = new UpdateChannel(storage, access, storage);
+        delete = new DeleteChannel(storage, access, storage, new Clock());
     }
 
     [TestCase(true)]
@@ -67,7 +67,9 @@ public class ChannelScenariosTests
     public async Task Update_NameOnly_TrimsAndPreservesDestinationAndDisabledState()
     {
         channel.Disable();
-        var result = await update.ExecuteAsync(new(team, channel.Id, new("  Новое имя  ")), owner);
+        var result =
+            await update.ExecuteAsync(
+                new UpdateChannelCommand(team, channel.Id, new OptionalField<string>("  Новое имя  ")), owner);
         Assert.That(result.Name, Is.EqualTo("Новое имя"));
         Assert.That(result.IsEnabled, Is.False);
         Assert.That(result.ChatId, Is.EqualTo("-1001234567890"));
@@ -80,7 +82,7 @@ public class ChannelScenariosTests
     [TestCase(false)]
     public async Task Update_StateOnly_PreservesNameAndIsRepeatable(bool enabled)
     {
-        var command = new UpdateChannelCommand(team, channel.Id, IsEnabled: new(enabled));
+        var command = new UpdateChannelCommand(team, channel.Id, IsEnabled: new OptionalField<bool?>(enabled));
         var first = await update.ExecuteAsync(command, owner);
         var second = await update.ExecuteAsync(command, owner);
         Assert.That(second, Is.EqualTo(first));
@@ -92,7 +94,9 @@ public class ChannelScenariosTests
     public async Task Update_BothFields_AndMaximumTrimmedLength()
     {
         var name = new string('я', 100);
-        var result = await update.ExecuteAsync(new(team, channel.Id, new(" " + name + " "), new(false)), owner);
+        var result = await update.ExecuteAsync(
+            new UpdateChannelCommand(team, channel.Id, new OptionalField<string>(" " + name + " "),
+                new OptionalField<bool?>(false)), owner);
         Assert.That(result.Name, Is.EqualTo(name));
         Assert.That(result.IsEnabled, Is.False);
     }
@@ -107,10 +111,14 @@ public class ChannelScenariosTests
         var command = kind switch
         {
             "empty" => new UpdateChannelCommand(team, channel.Id),
-            "nullName" => new(team, channel.Id, new(null), new(false)),
-            "blank" => new(team, channel.Id, new(" \t "), new(false)),
-            "long" => new(team, channel.Id, new(new string('x', 101)), new(false)),
-            _ => new(team, channel.Id, new("Новое имя"), new OptionalField<bool?>(null))
+            "nullName" => new UpdateChannelCommand(team, channel.Id, new OptionalField<string>(null),
+                new OptionalField<bool?>(false)),
+            "blank" => new UpdateChannelCommand(team, channel.Id, new OptionalField<string>(" \t "),
+                new OptionalField<bool?>(false)),
+            "long" => new UpdateChannelCommand(team, channel.Id, new OptionalField<string>(new string('x', 101)),
+                new OptionalField<bool?>(false)),
+            _ => new UpdateChannelCommand(team, channel.Id, new OptionalField<string>("Новое имя"),
+                new OptionalField<bool?>(null))
         };
         var error = Assert.ThrowsAsync<ApplicationValidationException>(() => update.ExecuteAsync(command, owner));
         Assert.That(error!.Errors.Keys, Does.Contain(kind == "nullState" ? "isEnabled" : "name"));
@@ -132,7 +140,9 @@ public class ChannelScenariosTests
         Error(() => delete.ExecuteAsync(team, channel.Id, member), ApplicationError.Forbidden);
         Assert.That(await list.ExecuteAsync(team, owner), Is.Empty);
         Error(() => get.ExecuteAsync(team, channel.Id, owner), ApplicationError.ChannelNotFound);
-        Error(() => update.ExecuteAsync(new(team, channel.Id, new("Новое")), owner), ApplicationError.ChannelNotFound);
+        Error(
+            () => update.ExecuteAsync(new UpdateChannelCommand(team, channel.Id, new OptionalField<string>("Новое")),
+                owner), ApplicationError.ChannelNotFound);
     }
 
     [TestCase("get")]
@@ -150,7 +160,7 @@ public class ChannelScenariosTests
     [TestCase("delete")]
     public void Access_MissingTeamOrMembership_HidesTeamAndDoesNotReadChannel(string action)
     {
-        Error(() => Run(action, actor: Guid.NewGuid()), ApplicationError.TeamNotFound);
+        Error(() => Run(action, Guid.NewGuid()), ApplicationError.TeamNotFound);
         storage.TeamExists = false;
         Error(() => Run(action), ApplicationError.TeamNotFound);
         Assert.That(storage.ChannelReads, Is.Zero);
@@ -160,7 +170,7 @@ public class ChannelScenariosTests
     [TestCase("delete")]
     public void Mutation_OrdinaryMember_IsForbiddenBeforeReadingChannel(string action)
     {
-        Error(() => Run(action, actor: member), ApplicationError.Forbidden);
+        Error(() => Run(action, member), ApplicationError.Forbidden);
         Assert.That(storage.ChannelReads, Is.Zero);
     }
 
@@ -206,16 +216,26 @@ public class ChannelScenariosTests
         Assert.That(storage.Channels.Single().DeletedAt, Is.Null);
     }
 
-    private Task Run(string action, Guid? actor = null, Guid? target = null, Guid? teamId = null, CancellationToken token = default) => action switch
+    private Task Run(string action, Guid? actor = null, Guid? target = null, Guid? teamId = null,
+        CancellationToken token = default)
     {
-        "list" => list.ExecuteAsync(teamId ?? team, actor ?? owner, token),
-        "get" => get.ExecuteAsync(teamId ?? team, target ?? channel.Id, actor ?? owner, token),
-        "update" => update.ExecuteAsync(new(teamId ?? team, target ?? channel.Id, new("Изменено"), new(false)), actor ?? owner, token),
-        _ => delete.ExecuteAsync(teamId ?? team, target ?? channel.Id, actor ?? owner, token)
-    };
+        return action switch
+        {
+            "list" => list.ExecuteAsync(teamId ?? team, actor ?? owner, token),
+            "get" => get.ExecuteAsync(teamId ?? team, target ?? channel.Id, actor ?? owner, token),
+            "update" => update.ExecuteAsync(
+                new UpdateChannelCommand(teamId ?? team, target ?? channel.Id, new OptionalField<string>("Изменено"),
+                    new OptionalField<bool?>(false)),
+                actor ?? owner, token),
+            _ => delete.ExecuteAsync(teamId ?? team, target ?? channel.Id, actor ?? owner, token)
+        };
+    }
 
     private static void Error(Func<Task> action, ApplicationError expected)
-        => Assert.That(Assert.ThrowsAsync<ApplicationErrorException>(async () => await action())!.Error, Is.EqualTo(expected));
+    {
+        Assert.That(Assert.ThrowsAsync<ApplicationErrorException>(async () => await action())!.Error,
+            Is.EqualTo(expected));
+    }
 
     private DeliveryChannel Seed(Guid teamId, DateTimeOffset? created = null)
     {
@@ -227,19 +247,94 @@ public class ChannelScenariosTests
 
     private sealed class Clock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => Created.AddDays(3);
+        public override DateTimeOffset GetUtcNow()
+        {
+            return Created.AddDays(3);
+        }
     }
 
     private sealed class Storage : ITeamRepository, ITeamMemberRepository, IDeliveryChannelRepository,
         IDeliveryChannelReader, ITransactionRunner
     {
+        private Guid? lockedTeam;
+        private List<DeliveryChannel>? working;
         public List<DeliveryChannel> Channels { get; private set; } = [];
         public List<TeamMember> Members { get; } = [];
         public bool TeamExists { get; set; } = true;
         public bool FailCommit { get; set; }
         public int ChannelReads { get; private set; }
-        private Guid? lockedTeam;
-        private List<DeliveryChannel>? working;
+
+        public Task<IReadOnlyList<ChannelDetails>> ListForTeamAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            AssertLock(teamId);
+            ChannelReads++;
+            IReadOnlyList<ChannelDetails> result = working!.Where(x => x.TeamId == teamId && !x.DeletedAt.HasValue)
+                .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).Select(ChannelDetails.From).ToArray();
+            return Task.FromResult(result);
+        }
+
+        public async Task<ChannelDetails?> GetForTeamAsync(Guid teamId, Guid channelId,
+            CancellationToken cancellationToken)
+        {
+            return (await ListForTeamAsync(teamId, cancellationToken)).SingleOrDefault(x => x.Id == channelId);
+        }
+
+        public Task<DeliveryChannel?> GetForTeamUpdateAsync(Guid teamId, Guid channelId,
+            CancellationToken cancellationToken, bool includeDeleted = false)
+        {
+            AssertLock(teamId);
+            ChannelReads++;
+            return Task.FromResult(working!.SingleOrDefault(x => x.TeamId == teamId && x.Id == channelId
+                && (includeDeleted || !x.DeletedAt.HasValue)));
+        }
+
+        public Task<IReadOnlyList<DeliveryChannel>> ListActiveAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<bool> HasActiveAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
+        {
+            AssertLock(teamId);
+            return Task.FromResult(Members.SingleOrDefault(x => x.TeamId == teamId && x.UserId == userId));
+        }
+
+        public async Task<bool> IsMemberAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
+        {
+            return await GetAsync(teamId, userId, cancellationToken) is not null;
+        }
+
+        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task RemoveAsync(TeamMember member, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<int> CountOwnersAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<bool> LockAsync(Guid id, CancellationToken cancellationToken)
+        {
+            Assert.That(working, Is.Not.Null);
+            lockedTeam = id;
+            return Task.FromResult(TeamExists);
+        }
+
+        public Task AddAsync(Team entity, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
 
         public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
         {
@@ -252,22 +347,20 @@ public class ChannelScenariosTests
                 Channels = working;
                 return result;
             }
-            finally { working = null; lockedTeam = null; }
+            finally
+            {
+                working = null;
+                lockedTeam = null;
+            }
         }
 
         private static DeliveryChannel Clone(DeliveryChannel value)
         {
-            var copy = new DeliveryChannel(value.Id, value.TeamId, value.Name, value.Type, value.Settings, value.CreatedAt);
+            var copy = new DeliveryChannel(value.Id, value.TeamId, value.Name, value.Type, value.Settings,
+                value.CreatedAt);
             if (!value.IsEnabled) copy.Disable();
             if (value.DeletedAt.HasValue) copy.Delete(value.DeletedAt.Value);
             return copy;
-        }
-
-        public Task<bool> LockAsync(Guid id, CancellationToken cancellationToken)
-        {
-            Assert.That(working, Is.Not.Null);
-            lockedTeam = id;
-            return Task.FromResult(TeamExists);
         }
 
         private void AssertLock(Guid teamId)
@@ -275,38 +368,5 @@ public class ChannelScenariosTests
             Assert.That(working, Is.Not.Null);
             Assert.That(lockedTeam, Is.EqualTo(teamId));
         }
-
-        public Task<TeamMember?> GetAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
-        {
-            AssertLock(teamId);
-            return Task.FromResult(Members.SingleOrDefault(x => x.TeamId == teamId && x.UserId == userId));
-        }
-        public async Task<bool> IsMemberAsync(Guid teamId, Guid userId, CancellationToken cancellationToken)
-            => await GetAsync(teamId, userId, cancellationToken) is not null;
-
-        public Task<DeliveryChannel?> GetForTeamUpdateAsync(Guid teamId, Guid channelId, CancellationToken cancellationToken, bool includeDeleted = false)
-        {
-            AssertLock(teamId);
-            ChannelReads++;
-            return Task.FromResult(working!.SingleOrDefault(x => x.TeamId == teamId && x.Id == channelId
-                && (includeDeleted || !x.DeletedAt.HasValue)));
-        }
-        public Task<IReadOnlyList<ChannelDetails>> ListForTeamAsync(Guid teamId, CancellationToken cancellationToken)
-        {
-            AssertLock(teamId);
-            ChannelReads++;
-            IReadOnlyList<ChannelDetails> result = working!.Where(x => x.TeamId == teamId && !x.DeletedAt.HasValue)
-                .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).Select(ChannelDetails.From).ToArray();
-            return Task.FromResult(result);
-        }
-        public async Task<ChannelDetails?> GetForTeamAsync(Guid teamId, Guid channelId, CancellationToken cancellationToken)
-            => (await ListForTeamAsync(teamId, cancellationToken)).SingleOrDefault(x => x.Id == channelId);
-
-        public Task AddAsync(Team entity, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task AddAsync(TeamMember entity, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task RemoveAsync(TeamMember member, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<int> CountOwnersAsync(Guid teamId, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<IReadOnlyList<DeliveryChannel>> ListActiveAsync(Guid teamId, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<bool> HasActiveAsync(Guid teamId, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

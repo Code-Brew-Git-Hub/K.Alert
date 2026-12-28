@@ -4,7 +4,9 @@ using ReminderService.Application.Teams;
 namespace ReminderService.Application.Channels;
 
 public sealed class ListChannels(
-    IDeliveryChannelReader channels, TeamAccessService teamAccess, ITransactionRunner transactions)
+    IDeliveryChannelReader channels,
+    TeamAccessService teamAccess,
+    ITransactionRunner transactions)
 {
     public Task<IReadOnlyList<ChannelDetails>> ExecuteAsync(
         Guid teamId, Guid currentUserId, CancellationToken cancellationToken = default)

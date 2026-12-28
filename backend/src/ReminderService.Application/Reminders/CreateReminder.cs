@@ -48,8 +48,8 @@ public sealed class CreateReminder(
                     currentUserId, now);
             }
             catch (ArgumentException exception) when (exception.ParamName is
-                       "title" or "text" or "startLocalDate" or "timeZoneId"
-                       or "repeatUnit" or "repeatInterval" or "endLocalDate")
+                                                          "title" or "text" or "startLocalDate" or "timeZoneId"
+                                                          or "repeatUnit" or "repeatInterval" or "endLocalDate")
             {
                 // Переводим только отказы конструктора по пользовательским полям.
                 throw new ApplicationValidationException(exception.ParamName, exception.Message);

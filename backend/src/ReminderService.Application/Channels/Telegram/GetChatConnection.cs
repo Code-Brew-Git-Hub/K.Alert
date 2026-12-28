@@ -6,8 +6,10 @@ using ReminderService.Domain.Entities;
 namespace ReminderService.Application.Channels.Telegram;
 
 public sealed class GetChatConnection(
-    ITelegramChatConnectionRepository requests, TeamAccessService teamAccess,
-    ITransactionRunner transactions, TimeProvider timeProvider)
+    ITelegramChatConnectionRepository requests,
+    TeamAccessService teamAccess,
+    ITransactionRunner transactions,
+    TimeProvider timeProvider)
 {
     public Task<ChatConnectionDetails> ExecuteAsync(
         Guid teamId, Guid requestId, Guid currentUserId, CancellationToken cancellationToken = default)
@@ -18,7 +20,7 @@ public sealed class GetChatConnection(
         {
             await teamAccess.RequireOwnerAsync(teamId, currentUserId, ct);
             var request = await requests.GetForTeamUpdateAsync(teamId, requestId, ct)
-                ?? throw ChatConnectionAccess.NotFound();
+                          ?? throw ChatConnectionAccess.NotFound();
             ChatConnectionAccess.RequireInitiator(request, currentUserId);
             return ChatConnectionDetails.From(request, timeProvider.GetUtcNow());
         }, cancellationToken);
@@ -38,9 +40,13 @@ internal static class ChatConnectionAccess
     internal static void RequireInitiator(TelegramChatConnectionRequest request, Guid currentUserId)
     {
         if (request.CreatedByUserId != currentUserId)
-            throw new ApplicationErrorException(ApplicationError.Forbidden, "Действие доступно инициатору подключения.");
+            throw new ApplicationErrorException(ApplicationError.Forbidden,
+                "Действие доступно инициатору подключения.");
     }
 
-    internal static ApplicationErrorException NotFound() =>
-        new(ApplicationError.ConnectionRequestNotFound, "Запрос подключения не найден.");
+    internal static ApplicationErrorException NotFound()
+    {
+        return new ApplicationErrorException(ApplicationError.ConnectionRequestNotFound,
+            "Запрос подключения не найден.");
+    }
 }

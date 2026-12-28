@@ -1,3 +1,6 @@
+using System.Buffers.Text;
+using Npgsql;
+using ReminderService.Api.Auth;
 using ReminderService.Api.Http;
 using ReminderService.Application;
 using ReminderService.Application.Channels.Telegram;
@@ -14,11 +17,11 @@ public class Program
         var config = builder.Configuration;
         FileSecrets.Load(config, "Database:Password");
         var connectionString = builder.Configuration.GetConnectionString("ReminderService")
-            ?? throw new InvalidOperationException("Set ConnectionStrings:ReminderService.");
+                               ?? throw new InvalidOperationException("Set ConnectionStrings:ReminderService.");
 
         if (config["Database:Password"] is { } password)
-            connectionString = new Npgsql.NpgsqlConnectionStringBuilder(connectionString)
-            { Password = password }.ConnectionString;
+            connectionString = new NpgsqlConnectionStringBuilder(connectionString)
+                { Password = password }.ConnectionString;
 
         if (args is ["--migrate"])
         {
@@ -30,7 +33,8 @@ public class Program
             "Telegram:BotToken", "Telegram:WebhookSecret");
         builder.Services.AddInfrastructure(connectionString);
         builder.Services.AddApplication();
-        builder.Services.AddSingleton(provider => CreateInvitationLinkOptions(provider.GetRequiredService<IConfiguration>()));
+        builder.Services.AddSingleton(provider =>
+            CreateInvitationLinkOptions(provider.GetRequiredService<IConfiguration>()));
         builder.Services.AddSingleton(provider => new TelegramConnectionOptions(
             provider.GetRequiredService<IConfiguration>()["Telegram:BotUsername"]
             ?? throw new InvalidOperationException("Set Telegram:BotUsername.")));
@@ -46,13 +50,14 @@ public class Program
                 var key = config[name];
                 if (name.EndsWith("PreviousServiceKey", StringComparison.Ordinal) && string.IsNullOrEmpty(key))
                     continue;
-                if (key is not { Length: 43 } || !System.Buffers.Text.Base64Url.IsValid(key))
+                if (key is not { Length: 43 } || !Base64Url.IsValid(key))
                     throw new InvalidOperationException($"Invalid {name}.");
             }
+
             app.UseRouting();
             app.Use(async (context, next) =>
             {
-                var internalOnly = context.GetEndpoint()?.Metadata.GetMetadata<Auth.DeliveryWorkerOnlyAttribute>() != null;
+                var internalOnly = context.GetEndpoint()?.Metadata.GetMetadata<DeliveryWorkerOnlyAttribute>() != null;
                 var readiness = context.GetEndpoint()?.Metadata.GetMetadata<IEndpointNameMetadata>()
                     ?.EndpointName == "Readiness";
                 if (!readiness && internalOnly != (context.Connection.LocalPort == port))
@@ -60,18 +65,20 @@ public class Program
                     context.Response.StatusCode = StatusCodes.Status404NotFound;
                     return;
                 }
+
                 await next(context);
             });
         }
+
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();
         app.MapGet("/health/live", () => Results.Ok());
         app.MapGet("/health/ready", async (CancellationToken cancellation) =>
         {
-            await using var db = new Npgsql.NpgsqlConnection(connectionString);
+            await using var db = new NpgsqlConnection(connectionString);
             await db.OpenAsync(cancellation);
-            await using var command = new Npgsql.NpgsqlCommand("SELECT 1 FROM deliveries LIMIT 1", db);
+            await using var command = new NpgsqlCommand("SELECT 1 FROM deliveries LIMIT 1", db);
             await command.ExecuteScalarAsync(cancellation);
             return Results.Ok();
         }).WithName("Readiness");

@@ -11,10 +11,10 @@ public class ReportDeliveryResultTests
 {
     private static readonly DateTimeOffset CreatedAt = new(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset Now = CreatedAt.AddMinutes(1);
-    private Storage storage = null!;
+    private Guid claimToken;
     private Clock clock = null!;
     private ReportDeliveryResult scenario = null!;
-    private Guid claimToken;
+    private Storage storage = null!;
 
     [SetUp]
     public void SetUp()
@@ -59,7 +59,8 @@ public class ReportDeliveryResultTests
         Assert.That(saved.LastError, Is.EqualTo("Причина ошибки"));
         Assert.That(saved.ClaimToken, Is.EqualTo(claimToken));
         Assert.That(saved.LeaseUntil, Is.Null);
-        Assert.That(saved.NextAttemptAt, Is.EqualTo(outcome == DeliveryOutcome.RetryableFailure ? Now.AddMinutes(1) : null));
+        Assert.That(saved.NextAttemptAt,
+            Is.EqualTo(outcome == DeliveryOutcome.RetryableFailure ? Now.AddMinutes(1) : null));
     }
 
     [Test]
@@ -121,7 +122,9 @@ public class ReportDeliveryResultTests
     {
         await scenario.ExecuteAsync(Command(DeliveryOutcome.RetryableFailure));
         AssertDomainError(Command(DeliveryOutcome.RetryableFailure) with
-        { Error = new DeliveryFailure("error", "Другая причина") }, DomainError.DeliveryResultConflict);
+        {
+            Error = new DeliveryFailure("error", "Другая причина")
+        }, DomainError.DeliveryResultConflict);
     }
 
     [TestCase(DeliveryOutcome.Sent)]
@@ -177,7 +180,10 @@ public class ReportDeliveryResultTests
             "sentAt" => Command(DeliveryOutcome.Sent) with { SentAt = null },
             "error" => Command(DeliveryOutcome.Blocked) with { Error = null },
             "error.code" => Command(DeliveryOutcome.Blocked) with { Error = new DeliveryFailure(" ", "message") },
-            "error.message" => Command(DeliveryOutcome.Blocked) with { Error = new DeliveryFailure("error", new string('a', 1001)) },
+            "error.message" => Command(DeliveryOutcome.Blocked) with
+            {
+                Error = new DeliveryFailure("error", new string('a', 1001))
+            },
             _ => Command(DeliveryOutcome.RetryableFailure) with { RetryAfterSeconds = 0 }
         };
         var error = Assert.Throws<ApplicationValidationException>(() => scenario.ExecuteAsync(command));
@@ -204,7 +210,8 @@ public class ReportDeliveryResultTests
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        Assert.Throws<OperationCanceledException>(() => scenario.ExecuteAsync(Command(DeliveryOutcome.Sent), cancellation.Token));
+        Assert.Throws<OperationCanceledException>(() =>
+            scenario.ExecuteAsync(Command(DeliveryOutcome.Sent), cancellation.Token));
         Assert.That(storage.TransactionCount, Is.Zero);
     }
 
@@ -212,7 +219,8 @@ public class ReportDeliveryResultTests
     public void CommitFailure_DoesNotPersistResult()
     {
         storage.CommitFailure = new InvalidOperationException("Commit failed");
-        var error = Assert.ThrowsAsync<InvalidOperationException>(() => scenario.ExecuteAsync(Command(DeliveryOutcome.Sent)));
+        var error = Assert.ThrowsAsync<InvalidOperationException>(() =>
+            scenario.ExecuteAsync(Command(DeliveryOutcome.Sent)));
         Assert.That(error, Is.SameAs(storage.CommitFailure));
         Assert.That(storage.Saved!.Status, Is.EqualTo(DeliveryStatus.Processing));
         Assert.That(storage.Saved.SentAt, Is.Null);
@@ -224,24 +232,55 @@ public class ReportDeliveryResultTests
         Assert.That(error!.Error, Is.EqualTo(expected));
     }
 
-    private ReportDeliveryResultCommand Command(DeliveryOutcome outcome) => outcome == DeliveryOutcome.Sent
-        ? new(storage.Saved!.Id, claimToken, outcome, Now, "155")
-        : new(storage.Saved!.Id, claimToken, outcome, Error: new DeliveryFailure("telegram_error", " Причина ошибки "));
+    private ReportDeliveryResultCommand Command(DeliveryOutcome outcome)
+    {
+        return outcome == DeliveryOutcome.Sent
+            ? new ReportDeliveryResultCommand(storage.Saved!.Id, claimToken, outcome, Now, "155")
+            : new ReportDeliveryResultCommand(storage.Saved!.Id, claimToken, outcome,
+                Error: new DeliveryFailure("telegram_error", " Причина ошибки "));
+    }
 
     private sealed class Clock : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = ReportDeliveryResultTests.Now;
-        public override DateTimeOffset GetUtcNow() => Now;
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            return Now;
+        }
     }
 
     private sealed class Storage : IDeliveryRepository, ITransactionRunner
     {
+        private bool transactionActive;
+        private Delivery? working;
         public Delivery? Saved { get; set; }
         public int TransactionCount { get; private set; }
         public bool Committed { get; private set; }
         public Exception? CommitFailure { get; set; }
-        private bool transactionActive;
-        private Delivery? working;
+
+        public Task<DeliveryForManagement?> GetForTeamUpdateAsync(
+            Guid teamId, Guid deliveryId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<Delivery?> GetForUpdateAsync(Guid deliveryId, CancellationToken cancellationToken)
+        {
+            Assert.That(transactionActive, Is.True);
+            return Task.FromResult(working?.Id == deliveryId ? working : null);
+        }
+
+        public Task<IReadOnlyList<DeliveryForClaim>> ListReadyForUpdateAsync(
+            DateTimeOffset readyAt, int maxCount, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task AddAsync(Delivery delivery, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
 
         public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
         {
@@ -265,19 +304,6 @@ public class ReportDeliveryResultTests
                 transactionActive = false;
             }
         }
-
-        public Task<DeliveryForManagement?> GetForTeamUpdateAsync(
-            Guid teamId, Guid deliveryId, CancellationToken cancellationToken) => throw new NotSupportedException();
-
-        public Task<Delivery?> GetForUpdateAsync(Guid deliveryId, CancellationToken cancellationToken)
-        {
-            Assert.That(transactionActive, Is.True);
-            return Task.FromResult(working?.Id == deliveryId ? working : null);
-        }
-
-        public Task<IReadOnlyList<DeliveryForClaim>> ListReadyForUpdateAsync(
-            DateTimeOffset readyAt, int maxCount, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task AddAsync(Delivery delivery, CancellationToken cancellationToken) => throw new NotSupportedException();
 
         private static Delivery Copy(Delivery source)
         {

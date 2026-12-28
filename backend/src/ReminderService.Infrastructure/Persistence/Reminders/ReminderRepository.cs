@@ -11,10 +11,10 @@ internal sealed class ReminderRepository(ReminderServiceDbContext dbContext) : I
     {
         dbContext.RequireTransaction();
         var rows = await dbContext.Reminders.FromSql($"""
-            SELECT * FROM reminders
-            WHERE team_id = {teamId} AND id = {reminderId} AND ({includeDeleted} OR status <> 'Deleted')
-            FOR UPDATE
-            """).ToListAsync(cancellationToken);
+                                                      SELECT * FROM reminders
+                                                      WHERE team_id = {teamId} AND id = {reminderId} AND ({includeDeleted} OR status <> 'Deleted')
+                                                      FOR UPDATE
+                                                      """).ToListAsync(cancellationToken);
         return rows.SingleOrDefault();
     }
 
@@ -22,12 +22,12 @@ internal sealed class ReminderRepository(ReminderServiceDbContext dbContext) : I
     {
         dbContext.RequireTransaction();
         var rows = await dbContext.Reminders.FromSql($"""
-            SELECT * FROM reminders
-            WHERE status = 'Active' AND next_occurrence_at <= {dueAt.ToUniversalTime()}
-            ORDER BY next_occurrence_at, id
-            LIMIT 1
-            FOR UPDATE SKIP LOCKED
-            """).ToListAsync(cancellationToken);
+                                                      SELECT * FROM reminders
+                                                      WHERE status = 'Active' AND next_occurrence_at <= {dueAt.ToUniversalTime()}
+                                                      ORDER BY next_occurrence_at, id
+                                                      LIMIT 1
+                                                      FOR UPDATE SKIP LOCKED
+                                                      """).ToListAsync(cancellationToken);
         return rows.SingleOrDefault();
     }
 

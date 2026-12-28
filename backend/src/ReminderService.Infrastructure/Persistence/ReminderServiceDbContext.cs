@@ -34,9 +34,9 @@ internal sealed class ReminderServiceDbContext(DbContextOptions<ReminderServiceD
     {
         modelBuilder.HasCollation(
             UserAccountConfiguration.EmailCollation,
-            locale: "und-u-ks-level2",
-            provider: "icu",
-            deterministic: false);
+            "und-u-ks-level2",
+            "icu",
+            false);
 
         modelBuilder.ApplyConfiguration(new UserConfiguration());
         modelBuilder.ApplyConfiguration(new UserAccountConfiguration());

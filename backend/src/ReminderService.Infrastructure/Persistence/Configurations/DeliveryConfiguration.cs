@@ -19,8 +19,10 @@ internal sealed class DeliveryConfiguration : IEntityTypeConfiguration<Delivery>
         builder.Property(delivery => delivery.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(delivery => delivery.OccurrenceId).HasColumnName("occurrence_id");
         builder.Property(delivery => delivery.ChannelId).HasColumnName("channel_id");
-        builder.Property(delivery => delivery.ChannelTypeSnapshot).HasColumnName("channel_type_snapshot").HasConversion<string>();
-        builder.Property(delivery => delivery.DestinationSnapshot).HasColumnName("destination_snapshot").HasColumnType("jsonb").IsRequired();
+        builder.Property(delivery => delivery.ChannelTypeSnapshot).HasColumnName("channel_type_snapshot")
+            .HasConversion<string>();
+        builder.Property(delivery => delivery.DestinationSnapshot).HasColumnName("destination_snapshot")
+            .HasColumnType("jsonb").IsRequired();
         builder.Property(delivery => delivery.Status).HasColumnName("status").HasConversion<string>();
         builder.Property(delivery => delivery.AttemptCount).HasColumnName("attempt_count");
         builder.Property(delivery => delivery.NextAttemptAt).HasColumnName("next_attempt_at");

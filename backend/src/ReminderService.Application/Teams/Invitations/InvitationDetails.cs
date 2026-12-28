@@ -3,8 +3,14 @@ using ReminderService.Domain.Entities;
 namespace ReminderService.Application.Teams.Invitations;
 
 public sealed record InvitationDetails(
-    Guid Id, Guid CreatedByUserId, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt,
-    Guid? AcceptedByUserId, DateTimeOffset? AcceptedAt, DateTimeOffset? RevokedAt, InvitationStatus Status)
+    Guid Id,
+    Guid CreatedByUserId,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt,
+    Guid? AcceptedByUserId,
+    DateTimeOffset? AcceptedAt,
+    DateTimeOffset? RevokedAt,
+    InvitationStatus Status)
 {
     public static InvitationDetails From(TeamInvitation invitation, DateTimeOffset now)
     {

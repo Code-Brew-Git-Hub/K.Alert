@@ -17,7 +17,8 @@ public sealed record ListRemindersQuery(
             throw new ApplicationValidationException("page", "Номер страницы должен быть не меньше 1.");
         if (PageSize is < 1 or > 100)
             throw new ApplicationValidationException("pageSize", "Размер страницы должен быть от 1 до 100.");
-        if (Status.HasValue && Status is not (ReminderStatus.Active or ReminderStatus.Paused or ReminderStatus.Completed))
+        if (Status.HasValue &&
+            Status is not (ReminderStatus.Active or ReminderStatus.Paused or ReminderStatus.Completed))
             throw new ApplicationValidationException("status", "Допустимы Active, Paused и Completed.");
 
         var search = Search?.Trim();

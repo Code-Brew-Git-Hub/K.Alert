@@ -95,19 +95,22 @@ public class TelegramConnectionTests
         Assert.That(fixture.ProbeCount, Is.EqualTo(1));
     }
 
-    private static void AssertError(Func<Task> action, ApplicationError expected) =>
-        Assert.That(Assert.ThrowsAsync<ApplicationErrorException>(async () => await action())!.Error, Is.EqualTo(expected));
+    private static void AssertError(Func<Task> action, ApplicationError expected)
+    {
+        Assert.That(Assert.ThrowsAsync<ApplicationErrorException>(async () => await action())!.Error,
+            Is.EqualTo(expected));
+    }
 
     private sealed class Fixture : TimeProvider, ITransactionRunner, ITelegramConfirmationLock, ITeamRepository,
         ITeamMemberRepository, ITelegramChatConnectionRepository, ITelegramChannelConnectionStore,
         ITelegramConnectionProbe, ISecretTokenService
     {
-        public Guid TeamId { get; } = Guid.NewGuid();
-        public Guid OtherOwner { get; } = Guid.NewGuid();
-        private readonly Guid owner = Guid.NewGuid();
         private readonly SemaphoreSlim confirmation = new(1);
         private readonly TelegramConnectionOptions options = new("kalert_bot");
+        private readonly Guid owner = Guid.NewGuid();
         private bool inTransaction;
+        public Guid TeamId { get; } = Guid.NewGuid();
+        public Guid OtherOwner { get; } = Guid.NewGuid();
         public DateTimeOffset UtcNow { get; set; } = Created;
         public TelegramChatConnectionRequest? Request { get; private set; }
         public List<DeliveryChannel> Channels { get; } = [];
@@ -119,35 +122,95 @@ public class TelegramConnectionTests
 
         public SelectTelegramChat Select => new(this, this, this, options, this);
         private TeamAccessService Access => new(this, this);
-        public override DateTimeOffset GetUtcNow() => UtcNow;
-        public Task<StartedChatConnection> Start() =>
-            new StartChatConnection(this, Access, this, this, options, this).ExecuteAsync(TeamId, owner);
-        public Task<ChatConnectionDetails> Get(Guid id) =>
-            new GetChatConnection(this, Access, this, this).ExecuteAsync(TeamId, id, owner);
-        public Task<Guid> Confirm(Guid id, Guid? actor = null) =>
-            new ConfirmChatConnection(this, this, this, Access, this, this, this, this)
-                .ExecuteAsync(TeamId, id, actor ?? owner);
 
-        public async Task<StartedChatConnection> StartWithChat()
+        public string GenerateToken()
         {
-            var started = await Start();
-            await Select.ExecuteAsync(-4, "group", "Группа", $"/start@kalert_bot {Secret}");
-            return started;
+            return Secret;
         }
 
-        public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
+        public string HashToken(string token)
         {
-            Assert.That(inTransaction, Is.False);
-            inTransaction = true;
-            try { return await action(cancellationToken); }
-            finally { inTransaction = false; }
+            return token == Secret ? "hash" : "unknown";
         }
 
-        public async Task<T> RunAsync<T>(Guid requestId, Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
+        public Task<bool> IsMemberAsync(Guid team, Guid user, CancellationToken ct)
+        {
+            return Task.FromResult(team == TeamId && (user == owner || user == OtherOwner));
+        }
+
+        public async Task<TeamMember?> GetAsync(Guid team, Guid user, CancellationToken ct)
+        {
+            return await IsMemberAsync(team, user, ct) ? new TeamMember(team, user, TeamRole.Owner, Created) : null;
+        }
+
+        public Task AddAsync(TeamMember member, CancellationToken ct)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task RemoveAsync(TeamMember member, CancellationToken ct)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<int> CountOwnersAsync(Guid team, CancellationToken ct)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<bool> LockAsync(Guid id, CancellationToken ct)
+        {
+            return Task.FromResult(id == TeamId);
+        }
+
+        public Task AddAsync(Team team, CancellationToken ct)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<DeliveryChannel?> FindConnectedAsync(Guid team, long chat, CancellationToken ct)
+        {
+            Assert.That(inTransaction, Is.True);
+            Assert.That(chat, Is.EqualTo(-4));
+            return Task.FromResult(Channels.SingleOrDefault(x => x.TeamId == team && x.DeletedAt == null));
+        }
+
+        public Task AddAsync(DeliveryChannel channel, CancellationToken ct)
+        {
+            Assert.That(inTransaction, Is.True);
+            Channels.Add(channel);
+            return Task.CompletedTask;
+        }
+
+        public Task AddAsync(TelegramChatConnectionRequest request, CancellationToken ct)
+        {
+            Assert.That(inTransaction, Is.True);
+            Request = request;
+            return Task.CompletedTask;
+        }
+
+        public Task<TelegramChatConnectionRequest?> GetForTeamUpdateAsync(Guid team, Guid request, CancellationToken ct)
+        {
+            return Task.FromResult(Request?.Id == request && Request.TeamId == team ? Request : null);
+        }
+
+        public Task<TelegramChatConnectionRequest?> GetByTokenHashForUpdateAsync(string hash, CancellationToken ct)
+        {
+            return Task.FromResult(Request?.TokenHash == hash ? Request : null);
+        }
+
+        public async Task<T> RunAsync<T>(Guid requestId, Func<CancellationToken, Task<T>> action,
+            CancellationToken cancellationToken)
         {
             await confirmation.WaitAsync(cancellationToken);
-            try { return await action(cancellationToken); }
-            finally { confirmation.Release(); }
+            try
+            {
+                return await action(cancellationToken);
+            }
+            finally
+            {
+                confirmation.Release();
+            }
         }
 
         public async Task<TelegramProbeResult> SendTestMessageAsync(long chatId, CancellationToken cancellationToken)
@@ -161,41 +224,46 @@ public class TelegramConnectionTests
             return ProbeResult;
         }
 
-        public string GenerateToken() => Secret;
-        public string HashToken(string token) => token == Secret ? "hash" : "unknown";
-        public Task<bool> LockAsync(Guid id, CancellationToken ct) => Task.FromResult(id == TeamId);
-        public Task<bool> IsMemberAsync(Guid team, Guid user, CancellationToken ct) =>
-            Task.FromResult(team == TeamId && (user == owner || user == OtherOwner));
-        public async Task<TeamMember?> GetAsync(Guid team, Guid user, CancellationToken ct) =>
-            await IsMemberAsync(team, user, ct) ? new TeamMember(team, user, TeamRole.Owner, Created) : null;
-
-        public Task AddAsync(TelegramChatConnectionRequest request, CancellationToken ct)
+        public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken)
         {
-            Assert.That(inTransaction, Is.True);
-            Request = request;
-            return Task.CompletedTask;
+            Assert.That(inTransaction, Is.False);
+            inTransaction = true;
+            try
+            {
+                return await action(cancellationToken);
+            }
+            finally
+            {
+                inTransaction = false;
+            }
         }
 
-        public Task<TelegramChatConnectionRequest?> GetForTeamUpdateAsync(Guid team, Guid request, CancellationToken ct) =>
-            Task.FromResult(Request?.Id == request && Request.TeamId == team ? Request : null);
-        public Task<TelegramChatConnectionRequest?> GetByTokenHashForUpdateAsync(string hash, CancellationToken ct) =>
-            Task.FromResult(Request?.TokenHash == hash ? Request : null);
-        public Task<DeliveryChannel?> FindConnectedAsync(Guid team, long chat, CancellationToken ct)
+        public override DateTimeOffset GetUtcNow()
         {
-            Assert.That(inTransaction, Is.True);
-            Assert.That(chat, Is.EqualTo(-4));
-            return Task.FromResult(Channels.SingleOrDefault(x => x.TeamId == team && x.DeletedAt == null));
-        }
-        public Task AddAsync(DeliveryChannel channel, CancellationToken ct)
-        {
-            Assert.That(inTransaction, Is.True);
-            Channels.Add(channel);
-            return Task.CompletedTask;
+            return UtcNow;
         }
 
-        public Task AddAsync(Team team, CancellationToken ct) => throw new NotSupportedException();
-        public Task AddAsync(TeamMember member, CancellationToken ct) => throw new NotSupportedException();
-        public Task RemoveAsync(TeamMember member, CancellationToken ct) => throw new NotSupportedException();
-        public Task<int> CountOwnersAsync(Guid team, CancellationToken ct) => throw new NotSupportedException();
+        public Task<StartedChatConnection> Start()
+        {
+            return new StartChatConnection(this, Access, this, this, options, this).ExecuteAsync(TeamId, owner);
+        }
+
+        public Task<ChatConnectionDetails> Get(Guid id)
+        {
+            return new GetChatConnection(this, Access, this, this).ExecuteAsync(TeamId, id, owner);
+        }
+
+        public Task<Guid> Confirm(Guid id, Guid? actor = null)
+        {
+            return new ConfirmChatConnection(this, this, this, Access, this, this, this, this)
+                .ExecuteAsync(TeamId, id, actor ?? owner);
+        }
+
+        public async Task<StartedChatConnection> StartWithChat()
+        {
+            var started = await Start();
+            await Select.ExecuteAsync(-4, "group", "Группа", $"/start@kalert_bot {Secret}");
+            return started;
+        }
     }
 }

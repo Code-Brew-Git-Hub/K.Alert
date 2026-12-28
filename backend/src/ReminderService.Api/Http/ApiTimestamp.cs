@@ -6,8 +6,11 @@ internal static class ApiTimestamp
 {
     private static readonly string[] UtcFormats = ["yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'"];
 
-    public static bool TryParseUtc(string? raw, out DateTimeOffset value) =>
-        DateTimeOffset.TryParseExact(raw, UtcFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out value);
+    public static bool TryParseUtc(string? raw, out DateTimeOffset value)
+    {
+        return DateTimeOffset.TryParseExact(raw, UtcFormats, CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal, out value);
+    }
 
     public static DateTime ToUtc(DateTimeOffset value)
     {
