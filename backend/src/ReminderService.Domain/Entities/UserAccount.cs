@@ -11,7 +11,7 @@ public class UserAccount
         string email,
         string passwordHash)
     {
-        ValidateUserId(userId);
+        DomainValidator.ValidateId(userId, "Идентификатор пользователя");
         ValidateEmail(email);
         ValidatePasswordHash(passwordHash);
 
@@ -48,14 +48,6 @@ public class UserAccount
             throw new DomainValidationException(
                 DomainValidationError.InvalidEmail,
                 "Укажите один корректный email без отображаемого имени.");
-    }
-
-    private static void ValidateUserId(Guid userId)
-    {
-        if (userId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор пользователя не должен быть пустым.",
-                nameof(userId));
     }
 
     private static void ValidatePasswordHash(string passwordHash)

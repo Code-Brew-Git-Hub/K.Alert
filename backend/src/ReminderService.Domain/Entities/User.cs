@@ -7,7 +7,7 @@ public class User
 {
     public User(Guid id, string displayName, DateTimeOffset createdAt)
     {
-        ValidateId(id);
+        DomainValidator.ValidateId(id, "Идентификатор пользователя");
         ValidateDisplayName(displayName);
 
         Id = id;
@@ -45,13 +45,5 @@ public class User
             throw new DomainValidationException(
                 DomainValidationError.InvalidDisplayName,
                 "Имя пользователя не должно содержать переносы строк или управляющие символы.");
-    }
-
-    private static void ValidateId(Guid id)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор пользователя не должен быть пустым.",
-                nameof(id));
     }
 }

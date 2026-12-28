@@ -7,7 +7,7 @@ public class Team
 {
     public Team(Guid id, string name, DateTimeOffset createdAt)
     {
-        ValidateId(id);
+        DomainValidator.ValidateId(id, "Идентификатор команды");
         ValidateName(name);
 
         Id = id;
@@ -37,13 +37,5 @@ public class Team
             throw new DomainValidationException(
                 DomainValidationError.InvalidName,
                 "Название команды не должно быть длиннее 100 символов.");
-    }
-
-    private static void ValidateId(Guid id)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор команды не должен быть пустым.",
-                nameof(id));
     }
 }

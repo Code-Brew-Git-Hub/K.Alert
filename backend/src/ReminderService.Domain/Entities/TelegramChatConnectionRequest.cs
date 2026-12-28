@@ -12,10 +12,10 @@ public class TelegramChatConnectionRequest
         string tokenHash,
         DateTimeOffset createdAt)
     {
-        ValidateId(id, nameof(id));
-        ValidateId(teamId, nameof(teamId));
-        ValidateId(createdByUserId, nameof(createdByUserId));
-        ValidateTokenHash(tokenHash);
+        DomainValidator.ValidateId(id);
+        DomainValidator.ValidateId(teamId);
+        DomainValidator.ValidateId(createdByUserId);
+        DomainValidator.ValidateTokenHash(tokenHash);
 
         var expiresAt = createdAt.AddMinutes(15);
 
@@ -47,7 +47,7 @@ public class TelegramChatConnectionRequest
         DateTimeOffset now)
     {
         ValidateChat(chatId, chatTitle);
-        ValidateActionTime(now, nameof(now));
+        DomainValidator.ValidateActionTime(now, CreatedAt);
 
         // Вебхук может доставляться повторно.
         // Первый выбор сохраняется и больше не заменяется.
@@ -63,8 +63,8 @@ public class TelegramChatConnectionRequest
     // Сохраняет подтверждённый результат тестовой отправки. Срок ссылки проверяется до её начала.
     public void Complete(Guid channelId, DateTimeOffset completedAt)
     {
-        ValidateId(channelId, nameof(channelId));
-        ValidateActionTime(completedAt, nameof(completedAt));
+        DomainValidator.ValidateId(channelId);
+        DomainValidator.ValidateActionTime(completedAt, CreatedAt);
 
         if (CompletedAt.HasValue)
         {
@@ -77,32 +77,6 @@ public class TelegramChatConnectionRequest
 
         CompletedAt = completedAt;
         ChannelId = channelId;
-    }
-
-    private void ValidateActionTime(
-        DateTimeOffset value,
-        string parameterName)
-    {
-        if (value < CreatedAt)
-            throw new ArgumentException(
-                "Дата действия не может быть раньше даты создания.",
-                parameterName);
-    }
-
-    private static void ValidateId(Guid value, string parameterName)
-    {
-        if (value == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор не должен быть пустым.",
-                parameterName);
-    }
-
-    private static void ValidateTokenHash(string tokenHash)
-    {
-        if (string.IsNullOrWhiteSpace(tokenHash))
-            throw new ArgumentException(
-                "Хеш токена не должен быть пустым.",
-                nameof(tokenHash));
     }
 
     private static void ValidateChat(long chatId, string chatTitle)

@@ -13,8 +13,8 @@ public class DeliveryChannel
         string settings,
         DateTimeOffset createdAt)
     {
-        ValidateId(id);
-        ValidateTeamId(teamId);
+        DomainValidator.ValidateId(id, "Идентификатор канала");
+        DomainValidator.ValidateId(teamId, "Идентификатор команды");
         ValidateName(name);
         ValidateChannelType(type);
         TelegramDestination.Validate(settings, nameof(settings));
@@ -82,22 +82,6 @@ public class DeliveryChannel
             throw new DomainValidationException(
                 DomainValidationError.InvalidName,
                 "Название канала не должно быть пустым.");
-    }
-
-    private static void ValidateId(Guid id)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор канала не должен быть пустым.",
-                nameof(id));
-    }
-
-    private static void ValidateTeamId(Guid teamId)
-    {
-        if (teamId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор команды не должен быть пустым.",
-                nameof(teamId));
     }
 
     private static void ValidateChannelType(ChannelType type)

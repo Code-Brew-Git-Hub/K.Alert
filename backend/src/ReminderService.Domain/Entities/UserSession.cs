@@ -8,9 +8,9 @@ public class UserSession
         string tokenHash,
         DateTimeOffset createdAt)
     {
-        ValidateId(id);
-        ValidateUserId(userId);
-        ValidateTokenHash(tokenHash);
+        DomainValidator.ValidateId(id, "Идентификатор сеанса");
+        DomainValidator.ValidateId(userId, "Идентификатор пользователя");
+        DomainValidator.ValidateTokenHash(tokenHash);
 
         // Рассчитываем до присваивания свойств:
         // дата должна допускать полный срок действия сеанса.
@@ -45,30 +45,6 @@ public class UserSession
             return;
 
         RevokedAt = revokedAt;
-    }
-
-    private static void ValidateId(Guid id)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор сеанса не должен быть пустым.",
-                nameof(id));
-    }
-
-    private static void ValidateUserId(Guid userId)
-    {
-        if (userId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор пользователя не должен быть пустым.",
-                nameof(userId));
-    }
-
-    private static void ValidateTokenHash(string tokenHash)
-    {
-        if (string.IsNullOrWhiteSpace(tokenHash))
-            throw new ArgumentException(
-                "Хеш токена не должен быть пустым.",
-                nameof(tokenHash));
     }
 
     private void ValidateRevocationTime(DateTimeOffset revokedAt)
