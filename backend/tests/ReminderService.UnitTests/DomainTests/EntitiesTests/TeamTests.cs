@@ -1,5 +1,7 @@
 using FluentAssertions;
 using ReminderService.Domain.Entities;
+using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.UnitTests.DomainTests.EntitiesTests;
 
@@ -43,8 +45,7 @@ public class TeamTests
             new Team(TeamId, name!, CreatedAt);
 
         action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName("name");
+            .Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidName);
     }
 
     [TestCase("Backend-1", "Backend-1")]
@@ -77,8 +78,7 @@ public class TeamTests
             team.Rename(newName!);
 
         action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName("name");
+            .Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidName);
 
         team.Name.Should().Be(Name);
     }
@@ -107,12 +107,12 @@ public class TeamTests
     {
         var name = new string('я', 101);
         Action create = () => new Team(TeamId, name, CreatedAt);
-        create.Should().Throw<ArgumentException>().WithParameterName("name");
+        create.Should().Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidName);
 
         var team = new Team(TeamId, Name, CreatedAt);
         var rename = () => team.Rename(name);
 
-        rename.Should().Throw<ArgumentException>().WithParameterName("name");
+        rename.Should().Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidName);
         team.Name.Should().Be(Name);
         team.Id.Should().Be(TeamId);
         team.CreatedAt.Should().Be(CreatedAt);

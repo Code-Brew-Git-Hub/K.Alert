@@ -1,4 +1,5 @@
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.Domain.Scheduling;
 
@@ -10,49 +11,62 @@ public sealed record ReminderSchedule(
     int? RepeatInterval,
     DateOnly? EndLocalDate)
 {
-    internal static TimeZoneInfo Validate(
-        DateOnly startLocalDate,
-        string timeZoneId,
-        RepeatUnit repeatUnit,
-        int? repeatInterval,
-        DateOnly? endLocalDate)
+    internal TimeZoneInfo ValidateAndGetTimeZone()
     {
-        if (string.IsNullOrWhiteSpace(timeZoneId))
-            throw new ArgumentException(
-                "Часовой пояс не должен быть пустым.",
-                nameof(timeZoneId));
-
-        if (!TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId, out var timeZone)
-            || !timeZone.HasIanaId)
-            throw new ArgumentException(
-                "Укажите поддерживаемый идентификатор часового пояса IANA.",
-                nameof(timeZoneId));
-
-        if (!Enum.IsDefined(repeatUnit))
-            throw new ArgumentOutOfRangeException(
-                nameof(repeatUnit),
-                repeatUnit,
-                "Указана неизвестная единица повторения.");
-
-        if (repeatUnit == RepeatUnit.None)
-        {
-            if (repeatInterval.HasValue)
-                throw new ArgumentException(
-                    "Для разового напоминания интервал должен отсутствовать.",
-                    nameof(repeatInterval));
-        }
-        else if (!repeatInterval.HasValue || repeatInterval.Value < 1)
-        {
-            throw new ArgumentException(
-                "Интервал повторения должен быть не меньше единицы.",
-                nameof(repeatInterval));
-        }
-
-        if (endLocalDate.HasValue && endLocalDate.Value < startLocalDate)
-            throw new ArgumentException(
-                "Дата окончания не может быть раньше даты начала.",
-                nameof(endLocalDate));
+        var timeZone = ValidateAndResolveTimeZone();
+        ValidateRepeatUnit();
+        ValidateRepeatInterval();
+        ValidateDateRange();
 
         return timeZone;
+    }
+
+    private TimeZoneInfo ValidateAndResolveTimeZone()
+    {
+        if (string.IsNullOrWhiteSpace(TimeZoneId))
+            throw new DomainValidationException(
+                DomainValidationError.InvalidTimeZoneId,
+                "Часовой пояс не должен быть пустым.");
+
+        if (!TimeZoneInfo.TryFindSystemTimeZoneById(TimeZoneId, out var timeZone)
+            || !timeZone.HasIanaId)
+            throw new DomainValidationException(
+                DomainValidationError.InvalidTimeZoneId,
+                "Укажите поддерживаемый идентификатор часового пояса IANA.");
+
+        return timeZone;
+    }
+
+    private void ValidateRepeatUnit()
+    {
+        if (!Enum.IsDefined(RepeatUnit))
+            throw new DomainValidationException(
+                DomainValidationError.InvalidRepeatUnit,
+                "Указана неизвестная единица повторения.");
+    }
+
+    private void ValidateRepeatInterval()
+    {
+        if (RepeatUnit == RepeatUnit.None)
+        {
+            if (RepeatInterval.HasValue)
+                throw new DomainValidationException(
+                    DomainValidationError.InvalidRepeatInterval,
+                    "Для разового напоминания интервал должен отсутствовать.");
+        }
+        else if (!RepeatInterval.HasValue || RepeatInterval.Value < 1)
+        {
+            throw new DomainValidationException(
+                DomainValidationError.InvalidRepeatInterval,
+                "Интервал повторения должен быть не меньше единицы.");
+        }
+    }
+
+    private void ValidateDateRange()
+    {
+        if (EndLocalDate.HasValue && EndLocalDate.Value < StartLocalDate)
+            throw new DomainValidationException(
+                DomainValidationError.InvalidEndLocalDate,
+                "Дата окончания не может быть раньше даты начала.");
     }
 }

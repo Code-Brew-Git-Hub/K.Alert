@@ -25,13 +25,35 @@ public static class ScheduleCalculator
     {
         ArgumentNullException.ThrowIfNull(schedule);
 
-        var zone = ReminderSchedule.Validate(
-            schedule.StartLocalDate,
-            schedule.TimeZoneId,
-            schedule.RepeatUnit,
-            schedule.RepeatInterval,
-            schedule.EndLocalDate);
+        var zone = schedule.ValidateAndGetTimeZone();
 
+        var offsets = GetOffsets(zone);
+        DateTimeOffset? best = null;
+
+        foreach (var date in GetScheduledDates(schedule, boundaryUtc))
+        {
+            // После следующего локального дня уже нельзя получить более ранний момент UTC.
+            if (best.HasValue && date.DayNumber > DateOnly.FromDateTime(best.Value.UtcDateTime).DayNumber + 1)
+                break;
+
+            var candidate = ResolveUtcTime(date.ToDateTime(schedule.LocalTime), zone, offsets);
+            if (!candidate.HasValue || !MatchesBoundary(candidate.Value, boundaryUtc, includeBoundary))
+                continue;
+
+            if (!best.HasValue || candidate.Value < best.Value)
+                best = candidate;
+        }
+
+        return best;
+    }
+
+    private static bool MatchesBoundary(DateTimeOffset candidate, DateTimeOffset boundaryUtc, bool includeBoundary)
+    {
+        return includeBoundary ? candidate >= boundaryUtc : candidate > boundaryUtc;
+    }
+
+    private static IEnumerable<DateOnly> GetScheduledDates(ReminderSchedule schedule, DateTimeOffset boundaryUtc)
+    {
         var start = schedule.StartLocalDate;
         var end = schedule.EndLocalDate ?? DateOnly.MaxValue;
         var utcDay = DateOnly.FromDateTime(boundaryUtc.UtcDateTime).DayNumber;
@@ -42,7 +64,7 @@ public static class ScheduleCalculator
             Math.Max(start.DayNumber, utcDay - 1));
 
         if (earliestDate > end)
-            return null;
+            yield break;
 
         var interval = (long)(schedule.RepeatInterval ?? 1);
 
@@ -51,30 +73,16 @@ public static class ScheduleCalculator
 
         var firstIndex = Distance(start, earliestDate, schedule.RepeatUnit) / interval;
         var lastIndex = Distance(start, end, schedule.RepeatUnit) / interval;
-        var offsets = GetOffsets(zone);
-        DateTimeOffset? best = null;
 
         for (var index = firstIndex; index <= lastIndex; index++)
         {
             var date = GetDate(start, schedule.RepeatUnit, (int)(index * interval));
 
-            if (date > end || (best.HasValue
-                               && date.DayNumber > DateOnly.FromDateTime(best.Value.UtcDateTime).DayNumber + 1))
-                break;
+            if (date > end)
+                yield break;
 
-            var localTime = date.ToDateTime(schedule.LocalTime);
-
-            foreach (var candidate in GetUtcCandidates(localTime, zone, offsets))
-            {
-                var matchesBoundary =
-                    candidate > boundaryUtc || (includeBoundary && candidate == boundaryUtc);
-
-                if (matchesBoundary && (!best.HasValue || candidate < best.Value))
-                    best = candidate;
-            }
+            yield return date;
         }
-
-        return best;
     }
 
     private static int Distance(DateOnly start, DateOnly end, RepeatUnit unit)
@@ -113,7 +121,7 @@ public static class ScheduleCalculator
         return offsets;
     }
 
-    private static IEnumerable<DateTimeOffset> GetUtcCandidates(
+    private static DateTimeOffset? ResolveUtcTime(
         DateTime localTime,
         TimeZoneInfo zone,
         HashSet<TimeSpan> offsets)
@@ -135,25 +143,26 @@ public static class ScheduleCalculator
                 if (!firstExactMatch.HasValue || candidate.Value < firstExactMatch.Value)
                     firstExactMatch = candidate;
             }
-            else if (actualOffset > offset)
+            else if (IsForwardGap(localTime, zone, offset, actualOffset))
             {
-                // При скачке вперёд старое смещение даёт момент после
-                // перевода часов, а новое даёт момент до перевода.
-                var beforeTransition = ToUtc(localTime, actualOffset);
-
-                if (beforeTransition.HasValue
-                    && zone.GetUtcOffset(beforeTransition.Value) == offset
-                    && (!shifted.HasValue || candidate.Value < shifted.Value))
+                if (!shifted.HasValue || candidate.Value < shifted.Value)
                     shifted = candidate;
             }
         }
 
-        // Неоднозначное местное время даёт только первое наступление.
-        // Выбор выполняется до фильтрации по границе поиска.
-        if (firstExactMatch.HasValue)
-            yield return firstExactMatch.Value;
-        else if (shifted.HasValue)
-            yield return shifted.Value;
+        // При повторе местного времени выбираем первое наступление до проверки границы поиска.
+        return firstExactMatch ?? shifted;
+    }
+
+    private static bool IsForwardGap(DateTime localTime, TimeZoneInfo zone, TimeSpan offset, TimeSpan actualOffset)
+    {
+        if (actualOffset <= offset)
+            return false;
+
+        // При пропуске местного времени старое смещение даёт момент после перевода часов,
+        // а новое смещение возвращает нас к моменту до перевода.
+        var beforeTransition = ToUtc(localTime, actualOffset);
+        return beforeTransition.HasValue && zone.GetUtcOffset(beforeTransition.Value) == offset;
     }
 
     private static DateTimeOffset? ToUtc(DateTime localTime, TimeSpan offset)

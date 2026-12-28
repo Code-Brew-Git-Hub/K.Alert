@@ -5,6 +5,7 @@ using ReminderService.Application.Reminders;
 using ReminderService.Application.Teams;
 using ReminderService.Domain.Entities;
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Scheduling;
 
 namespace ReminderService.UnitTests.ApplicationTests.RemindersTests;
 
@@ -274,8 +275,9 @@ public class EditReminderTests
 
     private Reminder Reminder(ReminderStatus status = ReminderStatus.Active)
     {
-        var reminder = new Reminder(Guid.NewGuid(), teamId, "Название", "Текст", new DateOnly(2026, 12, 5),
-            new TimeOnly(9, 0), "Asia/Yekaterinburg", RepeatUnit.None, null, null, Guid.NewGuid(), CreatedAt);
+        var reminder = new Reminder(Guid.NewGuid(), teamId, "Название", "Текст",
+            new ReminderSchedule(new DateOnly(2026, 12, 5), new TimeOnly(9, 0), "Asia/Yekaterinburg", RepeatUnit.None,
+                null, null), Guid.NewGuid(), CreatedAt);
         if (status == ReminderStatus.Paused)
             reminder.Pause(CreatedAt);
         if (status == ReminderStatus.Completed)
@@ -415,8 +417,8 @@ public class EditReminderTests
         private static Reminder Copy(Reminder source)
         {
             var copy = new Reminder(source.Id, source.TeamId, source.Title, source.Text,
-                source.StartLocalDate, source.LocalTime, source.TimeZoneId, source.RepeatUnit,
-                source.RepeatInterval, source.EndLocalDate, source.CreatedByUserId, source.CreatedAt);
+                new ReminderSchedule(source.StartLocalDate, source.LocalTime, source.TimeZoneId, source.RepeatUnit,
+                    source.RepeatInterval, source.EndLocalDate), source.CreatedByUserId, source.CreatedAt);
             foreach (var property in typeof(Reminder).GetProperties().Where(x => x.CanWrite))
                 property.SetValue(copy, property.GetValue(source));
             return copy;

@@ -1,46 +1,43 @@
-using System.Security.Cryptography;
+using Microsoft.AspNetCore.Identity;
 using ReminderService.Application.Abstractions.Security;
 
 namespace ReminderService.Infrastructure.Security;
 
 internal sealed class PasswordHasher : IPasswordHasher
 {
-    private const string Prefix = "pbkdf2-sha512-v1$";
-    private const int SaltSize = 16;
-    private const int HashSize = 32;
-    private const int Iterations = 220_000;
+    // Стандартный хешер Identity не использует данные пользователя.
+    private static readonly object User = new();
+    private readonly string _dummyHash;
+    private readonly IPasswordHasher<object> _hasher;
+
+    public PasswordHasher(IPasswordHasher<object> hasher)
+    {
+        _hasher = hasher;
+        _dummyHash = Hash(Guid.NewGuid().ToString());
+    }
 
     public string Hash(string password)
     {
-        ArgumentNullException.ThrowIfNull(password);
-
-        Span<byte> payload = stackalloc byte[SaltSize + HashSize];
-        RandomNumberGenerator.Fill(payload[..SaltSize]);
-        Derive(password, payload[..SaltSize], payload[SaltSize..]);
-        return Prefix + Convert.ToBase64String(payload);
+        return _hasher.HashPassword(User, password);
     }
 
     public bool Verify(string password, string? passwordHash)
     {
         ArgumentNullException.ThrowIfNull(password);
 
-        Span<byte> payload = stackalloc byte[SaltSize + HashSize];
-        var isValid = passwordHash is not null
-                      && passwordHash.StartsWith(Prefix, StringComparison.Ordinal)
-                      && Convert.TryFromBase64Chars(passwordHash.AsSpan(Prefix.Length), payload, out var written)
-                      && written == payload.Length;
+        if (!string.IsNullOrEmpty(passwordHash))
+            try
+            {
+                var result = _hasher.VerifyHashedPassword(User, passwordHash, password);
+                return result is PasswordVerificationResult.Success or PasswordVerificationResult.SuccessRehashNeeded;
+            }
+            catch (FormatException)
+            {
+                // Повреждённая Base64-строка обрабатывается как отсутствующий хеш.
+            }
 
-        // Missing and malformed hashes still incur the same key derivation cost.
-        if (!isValid)
-            payload.Clear();
-
-        Span<byte> calculated = stackalloc byte[HashSize];
-        Derive(password, payload[..SaltSize], calculated);
-        return CryptographicOperations.FixedTimeEquals(calculated, payload[SaltSize..]) && isValid;
-    }
-
-    private static void Derive(string password, ReadOnlySpan<byte> salt, Span<byte> destination)
-    {
-        Rfc2898DeriveBytes.Pbkdf2(password, salt, destination, Iterations, HashAlgorithmName.SHA512);
+        // Для неизвестного пользователя также выполняем дорогостоящую проверку.
+        _hasher.VerifyHashedPassword(User, _dummyHash, password);
+        return false;
     }
 }

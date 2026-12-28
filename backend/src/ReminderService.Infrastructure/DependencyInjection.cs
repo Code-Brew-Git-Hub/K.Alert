@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ReminderService.Application.Abstractions.Persistence;
@@ -21,9 +22,16 @@ public static class DependencyInjection
         await db.Database.MigrateAsync();
     }
 
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString)
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        string connectionString,
+        int? passwordHashIterations = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+
+        const int minimumIterations = 220_000;
+        var iterations = passwordHashIterations ?? minimumIterations;
+        ArgumentOutOfRangeException.ThrowIfLessThan(iterations, minimumIterations, nameof(passwordHashIterations));
 
         services.AddDbContext<ReminderServiceDbContext>(options => options.UseNpgsql(connectionString));
         services.AddScoped<ITransactionRunner, TransactionRunner>();
@@ -45,6 +53,9 @@ public static class DependencyInjection
         services.AddScoped<IMaintenanceStore, MaintenanceStore>();
         services.AddScoped<IDeliveryRepository, DeliveryRepository>();
         services.AddSingleton<ITelegramConfirmationLock>(_ => new TelegramConfirmationLock(connectionString));
+
+        services.Configure<PasswordHasherOptions>(options => options.IterationCount = iterations);
+        services.AddSingleton<IPasswordHasher<object>, PasswordHasher<object>>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<ISecretTokenService, SecretTokenService>();
 

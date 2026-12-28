@@ -1,5 +1,7 @@
 using FluentAssertions;
 using ReminderService.Domain.Entities;
+using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
 
 namespace ReminderService.UnitTests.DomainTests.EntitiesTests;
 
@@ -38,14 +40,14 @@ public class UserAccountTests
     }
 
     [TestCase(null,
-        TestName = "Constructor_NullEmail_ThrowsArgumentException")]
+        TestName = "Constructor_NullEmail_ThrowsDomainValidationException")]
     [TestCase("",
-        TestName = "Constructor_EmptyEmail_ThrowsArgumentException")]
+        TestName = "Constructor_EmptyEmail_ThrowsDomainValidationException")]
     [TestCase(" ",
-        TestName = "Constructor_WhitespaceEmail_ThrowsArgumentException")]
+        TestName = "Constructor_WhitespaceEmail_ThrowsDomainValidationException")]
     [TestCase("\t\n",
-        TestName = "Constructor_ControlWhitespaceEmail_ThrowsArgumentException")]
-    public void Constructor_EmptyEmail_ThrowsArgumentException(string? email)
+        TestName = "Constructor_ControlWhitespaceEmail_ThrowsDomainValidationException")]
+    public void Constructor_EmptyEmail_ThrowsDomainValidationException(string? email)
     {
         // Act
         Action action = () =>
@@ -53,25 +55,24 @@ public class UserAccountTests
 
         // Assert
         action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName("email");
+            .Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidEmail);
     }
 
     [TestCase("not-an-email",
-        TestName = "Constructor_EmailWithoutAt_ThrowsArgumentException")]
+        TestName = "Constructor_EmailWithoutAt_ThrowsDomainValidationException")]
     [TestCase("oleg@",
-        TestName = "Constructor_EmailWithoutDomain_ThrowsArgumentException")]
+        TestName = "Constructor_EmailWithoutDomain_ThrowsDomainValidationException")]
     [TestCase("@example.com",
-        TestName = "Constructor_EmailWithoutLocalPart_ThrowsArgumentException")]
+        TestName = "Constructor_EmailWithoutLocalPart_ThrowsDomainValidationException")]
     [TestCase("Oleg <oleg@example.com>",
-        TestName = "Constructor_EmailWithDisplayName_ThrowsArgumentException")]
+        TestName = "Constructor_EmailWithDisplayName_ThrowsDomainValidationException")]
     [TestCase("oleg@example.com,ivan@example.com",
-        TestName = "Constructor_MultipleEmails_ThrowsArgumentException")]
+        TestName = "Constructor_MultipleEmails_ThrowsDomainValidationException")]
     [TestCase("oleg@example.com;ivan@example.com",
-        TestName = "Constructor_SemicolonSeparatedEmails_ThrowsArgumentException")]
+        TestName = "Constructor_SemicolonSeparatedEmails_ThrowsDomainValidationException")]
     [TestCase("ol\neg@example.com",
-        TestName = "Constructor_EmailWithLineBreak_ThrowsArgumentException")]
-    public void Constructor_InvalidEmail_ThrowsArgumentException(string email)
+        TestName = "Constructor_EmailWithLineBreak_ThrowsDomainValidationException")]
+    public void Constructor_InvalidEmail_ThrowsDomainValidationException(string email)
     {
         // Act
         var action = () =>
@@ -79,8 +80,7 @@ public class UserAccountTests
 
         // Assert
         action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName("email");
+            .Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidEmail);
     }
 
     [TestCase("oleg@example.com",
@@ -127,7 +127,7 @@ public class UserAccountTests
     }
 
     [Test]
-    public void Constructor_EmailWith255Characters_ThrowsArgumentException()
+    public void Constructor_EmailWith255Characters_ThrowsDomainValidationException()
     {
         // Arrange
         var email = CreateEmailWithLength(255);
@@ -138,8 +138,7 @@ public class UserAccountTests
 
         // Assert
         action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName("email");
+            .Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidEmail);
     }
 
     [Test]

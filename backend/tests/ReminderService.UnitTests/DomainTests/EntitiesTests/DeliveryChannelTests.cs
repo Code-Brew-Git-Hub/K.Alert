@@ -59,8 +59,7 @@ public class DeliveryChannelTests
         Action action = () => CreateChannel(name!);
 
         action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName("name");
+            .Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidName);
     }
 
     [TestCase(null, TestName = "Constructor_NullSettings_Throws")]
@@ -138,8 +137,7 @@ public class DeliveryChannelTests
         var action = () => channel.Rename(name!);
 
         action.Should()
-            .Throw<ArgumentException>()
-            .WithParameterName("name");
+            .Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidName);
 
         channel.Should().BeEquivalentTo(expected);
     }
@@ -279,7 +277,7 @@ public class DeliveryChannelTests
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
         };
 
-        action.Should().Throw<DomainException>()
+        action.Should().Throw<DomainRuleException>()
             .Which.Error.Should().Be(DomainError.DeliveryChannelDeleted);
 
         channel.Should().BeEquivalentTo(expected);
@@ -323,7 +321,7 @@ public class DeliveryChannelTests
 
         var action = () => channel.Rename(new string('я', 101));
 
-        action.Should().Throw<ArgumentException>().WithParameterName("name");
+        action.Should().Throw<DomainValidationException>().Which.Error.Should().Be(DomainValidationError.InvalidName);
         channel.Should().BeEquivalentTo(expected);
     }
 

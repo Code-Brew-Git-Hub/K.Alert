@@ -2,6 +2,8 @@ using ReminderService.Application.Abstractions.Persistence;
 using ReminderService.Application.Errors;
 using ReminderService.Application.Teams;
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Exceptions;
+using ReminderService.Domain.Scheduling;
 
 namespace ReminderService.Application.Reminders;
 
@@ -32,14 +34,13 @@ public sealed class ChangeReminderSchedule(
             token.ThrowIfCancellationRequested();
             try
             {
-                reminder.ChangeSchedule(command.StartLocalDate, command.LocalTime, command.TimeZoneId,
-                    command.RepeatUnit, command.RepeatInterval, command.EndLocalDate, timeProvider.GetUtcNow());
+                var schedule = new ReminderSchedule(command.StartLocalDate, command.LocalTime, command.TimeZoneId,
+                    command.RepeatUnit, command.RepeatInterval, command.EndLocalDate);
+                reminder.ChangeSchedule(schedule, timeProvider.GetUtcNow());
             }
-            catch (ArgumentException exception) when (exception.ParamName is
-                                                          "startLocalDate" or "timeZoneId" or "repeatUnit"
-                                                          or "repeatInterval" or "endLocalDate")
+            catch (DomainValidationException exception)
             {
-                throw new ApplicationValidationException(exception.ParamName, exception.Message);
+                throw ApplicationValidationException.FromDomain(exception);
             }
 
             // При отказе вся транзакция откатывается, включая изменение сущности.

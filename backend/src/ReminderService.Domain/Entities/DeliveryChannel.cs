@@ -5,6 +5,8 @@ namespace ReminderService.Domain.Entities;
 
 public class DeliveryChannel
 {
+    private const int MaxCustomNameLength = 100;
+
     public DeliveryChannel(
         Guid id,
         Guid teamId,
@@ -13,29 +15,15 @@ public class DeliveryChannel
         string settings,
         DateTimeOffset createdAt)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор канала не должен быть пустым.",
-                nameof(id));
-
-        if (teamId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор команды не должен быть пустым.",
-                nameof(teamId));
-
-        ValidateName(name);
-
-        if (!Enum.IsDefined(type))
-            throw new ArgumentOutOfRangeException(
-                nameof(type),
-                type,
-                "Указан неизвестный тип канала.");
-
+        DomainValidator.ValidateId(id, "Идентификатор канала");
+        DomainValidator.ValidateId(teamId, "Идентификатор команды");
+        var normalizedName = ValidateAndNormalizeName(name);
+        ValidateChannelType(type);
         TelegramDestination.Validate(settings, nameof(settings));
 
         Id = id;
         TeamId = teamId;
-        Name = name.Trim();
+        Name = normalizedName;
         Type = type;
         Settings = settings;
         IsEnabled = true;
@@ -53,39 +41,27 @@ public class DeliveryChannel
 
     public void Rename(string name)
     {
-        EnsureNotDeleted();
-        ValidateName(name);
-
-        var normalizedName = name.Trim();
-
-        if (normalizedName.Length > 100)
-            throw new ArgumentException(
-                "Название канала не должно быть длиннее 100 символов.",
-                nameof(name));
-
-        Name = normalizedName;
+        ValidateNotDeleted();
+        Name = ValidateAndNormalizeCustomName(name);
     }
 
     public void Enable()
     {
-        EnsureNotDeleted();
+        ValidateNotDeleted();
 
         IsEnabled = true;
     }
 
     public void Disable()
     {
-        EnsureNotDeleted();
+        ValidateNotDeleted();
 
         IsEnabled = false;
     }
 
     public void Delete(DateTimeOffset deletedAt)
     {
-        if (deletedAt < CreatedAt)
-            throw new ArgumentException(
-                "Дата удаления не может быть раньше даты создания.",
-                nameof(deletedAt));
+        ValidateDeletionTime(deletedAt);
 
         if (DeletedAt.HasValue)
             return;
@@ -94,19 +70,50 @@ public class DeliveryChannel
         IsEnabled = false;
     }
 
-    private void EnsureNotDeleted()
+    private void ValidateNotDeleted()
     {
         if (DeletedAt.HasValue)
-            throw new DomainException(
+            throw new DomainRuleException(
                 DomainError.DeliveryChannelDeleted,
                 "Нельзя изменить удалённый канал.");
     }
 
-    private static void ValidateName(string name)
+    private static string ValidateAndNormalizeName(string name)
     {
         if (string.IsNullOrWhiteSpace(name))
+            throw new DomainValidationException(
+                DomainValidationError.InvalidName,
+                "Название канала не должно быть пустым.");
+
+        return name.Trim();
+    }
+
+    private static void ValidateChannelType(ChannelType type)
+    {
+        if (!Enum.IsDefined(type))
+            throw new ArgumentOutOfRangeException(
+                nameof(type),
+                type,
+                "Указан неизвестный тип канала.");
+    }
+
+    private static string ValidateAndNormalizeCustomName(string name)
+    {
+        var normalizedName = ValidateAndNormalizeName(name);
+
+        if (normalizedName.Length > MaxCustomNameLength)
+            throw new DomainValidationException(
+                DomainValidationError.InvalidName,
+                $"Название канала не должно быть длиннее {MaxCustomNameLength} символов.");
+
+        return normalizedName;
+    }
+
+    private void ValidateDeletionTime(DateTimeOffset deletedAt)
+    {
+        if (deletedAt < CreatedAt)
             throw new ArgumentException(
-                "Название канала не должно быть пустым.",
-                nameof(name));
+                "Дата удаления не может быть раньше даты создания.",
+                nameof(deletedAt));
     }
 }

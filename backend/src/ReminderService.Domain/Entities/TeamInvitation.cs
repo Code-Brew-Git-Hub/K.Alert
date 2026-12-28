@@ -5,6 +5,8 @@ namespace ReminderService.Domain.Entities;
 
 public class TeamInvitation
 {
+    private static readonly TimeSpan InvitationLifetime = TimeSpan.FromDays(7);
+
     public TeamInvitation(
         Guid id,
         Guid teamId,
@@ -12,27 +14,12 @@ public class TeamInvitation
         Guid createdByUserId,
         DateTimeOffset createdAt)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор приглашения не должен быть пустым.",
-                nameof(id));
+        DomainValidator.ValidateId(id, "Идентификатор приглашения");
+        DomainValidator.ValidateId(teamId, "Идентификатор команды");
+        DomainValidator.ValidateTokenHash(tokenHash);
+        DomainValidator.ValidateId(createdByUserId, "Идентификатор автора");
 
-        if (teamId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор команды не должен быть пустым.",
-                nameof(teamId));
-
-        if (string.IsNullOrWhiteSpace(tokenHash))
-            throw new ArgumentException(
-                "Хеш токена не должен быть пустым.",
-                nameof(tokenHash));
-
-        if (createdByUserId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор автора не должен быть пустым.",
-                nameof(createdByUserId));
-
-        var expiresAt = createdAt.AddDays(7);
+        var expiresAt = createdAt.Add(InvitationLifetime);
 
         Id = id;
         TeamId = teamId;
@@ -54,27 +41,9 @@ public class TeamInvitation
 
     public void Accept(Guid userId, DateTimeOffset acceptedAt)
     {
-        if (userId == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор пользователя не должен быть пустым.",
-                nameof(userId));
-
-        ValidateActionTime(acceptedAt, nameof(acceptedAt));
-
-        if (AcceptedAt.HasValue)
-            throw new DomainException(
-                DomainError.InvitationAlreadyAccepted,
-                "Приглашение уже использовано.");
-
-        if (RevokedAt.HasValue)
-            throw new DomainException(
-                DomainError.InvitationRevoked,
-                "Приглашение отозвано.");
-
-        if (acceptedAt >= ExpiresAt)
-            throw new DomainException(
-                DomainError.InvitationExpired,
-                "Срок действия приглашения истёк.");
+        DomainValidator.ValidateId(userId, "Идентификатор пользователя");
+        DomainValidator.ValidateActionTime(acceptedAt, CreatedAt);
+        ValidateCanAccept(acceptedAt);
 
         AcceptedByUserId = userId;
         AcceptedAt = acceptedAt;
@@ -82,12 +51,8 @@ public class TeamInvitation
 
     public void Revoke(DateTimeOffset revokedAt)
     {
-        ValidateActionTime(revokedAt, nameof(revokedAt));
-
-        if (AcceptedAt.HasValue)
-            throw new DomainException(
-                DomainError.InvitationAlreadyAccepted,
-                "Нельзя отозвать использованное приглашение.");
+        DomainValidator.ValidateActionTime(revokedAt, CreatedAt);
+        ValidateCanRevoke();
 
         if (RevokedAt.HasValue || revokedAt >= ExpiresAt)
             return;
@@ -95,11 +60,29 @@ public class TeamInvitation
         RevokedAt = revokedAt;
     }
 
-    private void ValidateActionTime(DateTimeOffset value, string parameterName)
+    private void ValidateCanAccept(DateTimeOffset acceptedAt)
     {
-        if (value < CreatedAt)
-            throw new ArgumentException(
-                "Дата действия не может быть раньше даты создания.",
-                parameterName);
+        if (AcceptedAt.HasValue)
+            throw new DomainRuleException(
+                DomainError.InvitationAlreadyAccepted,
+                "Приглашение уже использовано.");
+
+        if (RevokedAt.HasValue)
+            throw new DomainRuleException(
+                DomainError.InvitationRevoked,
+                "Приглашение отозвано.");
+
+        if (acceptedAt >= ExpiresAt)
+            throw new DomainRuleException(
+                DomainError.InvitationExpired,
+                "Срок действия приглашения истёк.");
+    }
+
+    private void ValidateCanRevoke()
+    {
+        if (AcceptedAt.HasValue)
+            throw new DomainRuleException(
+                DomainError.InvitationAlreadyAccepted,
+                "Нельзя отозвать использованное приглашение.");
     }
 }
