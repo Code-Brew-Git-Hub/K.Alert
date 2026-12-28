@@ -2,6 +2,7 @@ using ReminderService.Application.Abstractions.Persistence;
 using ReminderService.Application.Scheduling;
 using ReminderService.Domain.Entities;
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Scheduling;
 
 namespace ReminderService.UnitTests.ApplicationTests.SchedulingTests;
 
@@ -195,10 +196,9 @@ public class ProcessDueRemindersTests
 
     private Reminder Reminder(RepeatUnit unit = RepeatUnit.None, DateOnly? startDate = null)
     {
-        return new Reminder(
-            Guid.NewGuid(), teamId, "Название", " Текст\nсообщения ",
-            startDate ?? new DateOnly(2026, 12, 2), TimeOnly.MinValue, "Etc/UTC",
-            unit, unit == RepeatUnit.None ? null : 1, null, Guid.NewGuid(), CreatedAt);
+        return new Reminder(Guid.NewGuid(), teamId, "Название", " Текст\nсообщения ",
+            new ReminderSchedule(startDate ?? new DateOnly(2026, 12, 2), TimeOnly.MinValue, "Etc/UTC", unit,
+                unit == RepeatUnit.None ? null : 1, null), Guid.NewGuid(), CreatedAt);
     }
 
     private DeliveryChannel Channel(Guid? channelTeamId = null)

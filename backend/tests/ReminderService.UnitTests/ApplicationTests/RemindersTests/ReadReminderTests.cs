@@ -5,6 +5,7 @@ using ReminderService.Application.Reminders;
 using ReminderService.Application.Teams;
 using ReminderService.Domain.Entities;
 using ReminderService.Domain.Enums;
+using ReminderService.Domain.Scheduling;
 
 namespace ReminderService.UnitTests.ApplicationTests.RemindersTests;
 
@@ -231,9 +232,9 @@ public class ReadReminderTests
     private Reminder Reminder(string title = "Ротация секретов", ReminderStatus status = ReminderStatus.Active,
         bool otherTeam = false, DateTimeOffset? createdAt = null)
     {
-        var reminder = new Reminder(Guid.NewGuid(), otherTeam ? Guid.NewGuid() : teamId,
-            title, " Текст\nнапоминания ", new DateOnly(2026, 12, 5), new TimeOnly(9, 0),
-            "Asia/Yekaterinburg", RepeatUnit.None, null, null, Guid.NewGuid(), createdAt ?? CreatedAt);
+        var reminder = new Reminder(Guid.NewGuid(), otherTeam ? Guid.NewGuid() : teamId, title, " Текст\nнапоминания ",
+            new ReminderSchedule(new DateOnly(2026, 12, 5), new TimeOnly(9, 0), "Asia/Yekaterinburg", RepeatUnit.None,
+                null, null), Guid.NewGuid(), createdAt ?? CreatedAt);
         switch (status)
         {
             case ReminderStatus.Paused:
