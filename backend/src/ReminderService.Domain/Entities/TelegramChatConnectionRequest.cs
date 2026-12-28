@@ -5,6 +5,8 @@ namespace ReminderService.Domain.Entities;
 
 public class TelegramChatConnectionRequest
 {
+    private static readonly TimeSpan RequestLifetime = TimeSpan.FromMinutes(15);
+
     public TelegramChatConnectionRequest(
         Guid id,
         Guid teamId,
@@ -17,7 +19,7 @@ public class TelegramChatConnectionRequest
         DomainValidator.ValidateId(createdByUserId);
         DomainValidator.ValidateTokenHash(tokenHash);
 
-        var expiresAt = createdAt.AddMinutes(15);
+        var expiresAt = createdAt.Add(RequestLifetime);
 
         Id = id;
         TeamId = teamId;

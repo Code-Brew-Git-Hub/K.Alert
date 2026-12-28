@@ -5,6 +5,8 @@ namespace ReminderService.Domain.Entities;
 
 public class DeliveryChannel
 {
+    private const int MaxCustomNameLength = 100;
+
     public DeliveryChannel(
         Guid id,
         Guid teamId,
@@ -99,10 +101,10 @@ public class DeliveryChannel
     {
         var normalizedName = ValidateAndNormalizeName(name);
 
-        if (normalizedName.Length > 100)
+        if (normalizedName.Length > MaxCustomNameLength)
             throw new DomainValidationException(
                 DomainValidationError.InvalidName,
-                "Название канала не должно быть длиннее 100 символов.");
+                $"Название канала не должно быть длиннее {MaxCustomNameLength} символов.");
 
         return normalizedName;
     }

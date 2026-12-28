@@ -2,6 +2,8 @@ namespace ReminderService.Domain.Entities;
 
 public class UserSession
 {
+    private static readonly TimeSpan SessionLifetime = TimeSpan.FromDays(7);
+
     public UserSession(
         Guid id,
         Guid userId,
@@ -14,7 +16,7 @@ public class UserSession
 
         // Рассчитываем до присваивания свойств:
         // дата должна допускать полный срок действия сеанса.
-        var expiresAt = createdAt.AddDays(7);
+        var expiresAt = createdAt.Add(SessionLifetime);
 
         Id = id;
         UserId = userId;

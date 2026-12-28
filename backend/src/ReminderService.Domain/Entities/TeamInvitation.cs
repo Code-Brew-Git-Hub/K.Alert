@@ -5,6 +5,8 @@ namespace ReminderService.Domain.Entities;
 
 public class TeamInvitation
 {
+    private static readonly TimeSpan InvitationLifetime = TimeSpan.FromDays(7);
+
     public TeamInvitation(
         Guid id,
         Guid teamId,
@@ -17,7 +19,7 @@ public class TeamInvitation
         DomainValidator.ValidateTokenHash(tokenHash);
         DomainValidator.ValidateId(createdByUserId, "Идентификатор автора");
 
-        var expiresAt = createdAt.AddDays(7);
+        var expiresAt = createdAt.Add(InvitationLifetime);
 
         Id = id;
         TeamId = teamId;

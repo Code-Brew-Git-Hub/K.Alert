@@ -6,6 +6,8 @@ namespace ReminderService.Domain.Entities;
 
 public class UserAccount
 {
+    private const int MaxEmailLength = 254;
+
     public UserAccount(
         Guid userId,
         string email,
@@ -33,10 +35,10 @@ public class UserAccount
 
         var normalizedEmail = email.Trim();
 
-        if (normalizedEmail.Length > 254)
+        if (normalizedEmail.Length > MaxEmailLength)
             throw new DomainValidationException(
                 DomainValidationError.InvalidEmail,
-                "Email не должен быть длиннее 254 символов.");
+                $"Email не должен быть длиннее {MaxEmailLength} символов.");
 
         if (normalizedEmail.Any(char.IsControl)
             || !MailAddress.TryCreate(normalizedEmail, out var address)

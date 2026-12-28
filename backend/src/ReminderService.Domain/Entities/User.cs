@@ -5,6 +5,8 @@ namespace ReminderService.Domain.Entities;
 
 public class User
 {
+    private const int MaxDisplayNameLength = 100;
+
     public User(Guid id, string displayName, DateTimeOffset createdAt)
     {
         DomainValidator.ValidateId(id, "Идентификатор пользователя");
@@ -33,10 +35,10 @@ public class User
 
         var normalizedName = displayName.Trim();
 
-        if (normalizedName.Length > 100)
+        if (normalizedName.Length > MaxDisplayNameLength)
             throw new DomainValidationException(
                 DomainValidationError.InvalidDisplayName,
-                "Имя пользователя не должно быть длиннее 100 символов.");
+                $"Имя пользователя не должно быть длиннее {MaxDisplayNameLength} символов.");
 
         if (normalizedName.Any(character =>
                 char.IsControl(character) || character is '\u2028' or '\u2029'))

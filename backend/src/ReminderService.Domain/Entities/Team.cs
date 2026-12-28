@@ -5,6 +5,8 @@ namespace ReminderService.Domain.Entities;
 
 public class Team
 {
+    private const int MaxNameLength = 100;
+
     public Team(Guid id, string name, DateTimeOffset createdAt)
     {
         DomainValidator.ValidateId(id, "Идентификатор команды");
@@ -33,10 +35,10 @@ public class Team
 
         var normalizedName = name.Trim();
 
-        if (normalizedName.Length > 100)
+        if (normalizedName.Length > MaxNameLength)
             throw new DomainValidationException(
                 DomainValidationError.InvalidName,
-                "Название команды не должно быть длиннее 100 символов.");
+                $"Название команды не должно быть длиннее {MaxNameLength} символов.");
 
         return normalizedName;
     }
