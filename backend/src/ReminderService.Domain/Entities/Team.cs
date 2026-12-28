@@ -8,10 +8,10 @@ public class Team
     public Team(Guid id, string name, DateTimeOffset createdAt)
     {
         DomainValidator.ValidateId(id, "Идентификатор команды");
-        ValidateName(name);
+        var normalizedName = ValidateAndNormalizeName(name);
 
         Id = id;
-        Name = name.Trim();
+        Name = normalizedName;
         CreatedAt = createdAt;
     }
 
@@ -21,21 +21,23 @@ public class Team
 
     public void Rename(string name)
     {
-        ValidateName(name);
-
-        Name = name.Trim();
+        Name = ValidateAndNormalizeName(name);
     }
 
-    private static void ValidateName(string name)
+    private static string ValidateAndNormalizeName(string name)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new DomainValidationException(
                 DomainValidationError.InvalidName,
                 "Название команды не должно быть пустым.");
 
-        if (name.Trim().Length > 100)
+        var normalizedName = name.Trim();
+
+        if (normalizedName.Length > 100)
             throw new DomainValidationException(
                 DomainValidationError.InvalidName,
                 "Название команды не должно быть длиннее 100 символов.");
+
+        return normalizedName;
     }
 }

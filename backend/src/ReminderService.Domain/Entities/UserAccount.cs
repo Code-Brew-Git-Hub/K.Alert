@@ -12,11 +12,11 @@ public class UserAccount
         string passwordHash)
     {
         DomainValidator.ValidateId(userId, "Идентификатор пользователя");
-        ValidateEmail(email);
+        var normalizedEmail = ValidateAndNormalizeEmail(email);
         ValidatePasswordHash(passwordHash);
 
         UserId = userId;
-        Email = email.Trim();
+        Email = normalizedEmail;
         PasswordHash = passwordHash;
     }
 
@@ -24,7 +24,7 @@ public class UserAccount
     public string Email { get; private set; }
     public string PasswordHash { get; private set; }
 
-    private static void ValidateEmail(string email)
+    private static string ValidateAndNormalizeEmail(string email)
     {
         if (string.IsNullOrWhiteSpace(email))
             throw new DomainValidationException(
@@ -48,6 +48,8 @@ public class UserAccount
             throw new DomainValidationException(
                 DomainValidationError.InvalidEmail,
                 "Укажите один корректный email без отображаемого имени.");
+
+        return normalizedEmail;
     }
 
     private static void ValidatePasswordHash(string passwordHash)

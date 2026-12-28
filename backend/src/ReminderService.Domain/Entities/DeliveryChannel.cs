@@ -15,13 +15,13 @@ public class DeliveryChannel
     {
         DomainValidator.ValidateId(id, "Идентификатор канала");
         DomainValidator.ValidateId(teamId, "Идентификатор команды");
-        ValidateName(name);
+        var normalizedName = ValidateAndNormalizeName(name);
         ValidateChannelType(type);
         TelegramDestination.Validate(settings, nameof(settings));
 
         Id = id;
         TeamId = teamId;
-        Name = name.Trim();
+        Name = normalizedName;
         Type = type;
         Settings = settings;
         IsEnabled = true;
@@ -76,12 +76,14 @@ public class DeliveryChannel
                 "Нельзя изменить удалённый канал.");
     }
 
-    private static void ValidateName(string name)
+    private static string ValidateAndNormalizeName(string name)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new DomainValidationException(
                 DomainValidationError.InvalidName,
                 "Название канала не должно быть пустым.");
+
+        return name.Trim();
     }
 
     private static void ValidateChannelType(ChannelType type)
@@ -95,8 +97,7 @@ public class DeliveryChannel
 
     private static string ValidateAndNormalizeNewName(string name)
     {
-        ValidateName(name);
-        var normalizedName = name.Trim();
+        var normalizedName = ValidateAndNormalizeName(name);
 
         if (normalizedName.Length > 100)
             throw new DomainValidationException(

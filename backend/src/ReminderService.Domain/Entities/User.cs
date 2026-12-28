@@ -8,10 +8,10 @@ public class User
     public User(Guid id, string displayName, DateTimeOffset createdAt)
     {
         DomainValidator.ValidateId(id, "Идентификатор пользователя");
-        ValidateDisplayName(displayName);
+        var normalizedName = ValidateAndNormalizeDisplayName(displayName);
 
         Id = id;
-        DisplayName = displayName.Trim();
+        DisplayName = normalizedName;
         CreatedAt = createdAt;
     }
 
@@ -21,12 +21,10 @@ public class User
 
     public void Rename(string displayName)
     {
-        ValidateDisplayName(displayName);
-
-        DisplayName = displayName.Trim();
+        DisplayName = ValidateAndNormalizeDisplayName(displayName);
     }
 
-    private static void ValidateDisplayName(string displayName)
+    private static string ValidateAndNormalizeDisplayName(string displayName)
     {
         if (string.IsNullOrWhiteSpace(displayName))
             throw new DomainValidationException(
@@ -45,5 +43,7 @@ public class User
             throw new DomainValidationException(
                 DomainValidationError.InvalidDisplayName,
                 "Имя пользователя не должно содержать переносы строк или управляющие символы.");
+
+        return normalizedName;
     }
 }
