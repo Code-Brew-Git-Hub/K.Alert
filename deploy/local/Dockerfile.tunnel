@@ -1,0 +1,4 @@
+FROM nginx:stable-alpine
+RUN apk add --no-cache openssh-client-default && adduser -D tunnel
+USER tunnel
+ENTRYPOINT ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", "-o", "ExitOnForwardFailure=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=30", "-R", "80:webhook-proxy:8080", "nokey@localhost.run", "--", "--output", "json"]
