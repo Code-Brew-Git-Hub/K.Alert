@@ -5,6 +5,8 @@ namespace ReminderService.Domain.Entities;
 
 public class Delivery
 {
+    private const int MaxErrorLength = 1000;
+
     public Delivery(
         Guid id,
         Guid occurrenceId,
@@ -13,9 +15,9 @@ public class Delivery
         string destinationSnapshot,
         DateTimeOffset createdAt)
     {
-        ValidateId(id, nameof(id));
-        ValidateId(occurrenceId, nameof(occurrenceId));
-        ValidateId(channelId, nameof(channelId));
+        DomainValidator.ValidateId(id);
+        DomainValidator.ValidateId(occurrenceId);
+        DomainValidator.ValidateId(channelId);
         ValidateChannelTypeSnapshot(channelTypeSnapshot);
         TelegramDestination.Validate(destinationSnapshot, nameof(destinationSnapshot));
 
@@ -58,10 +60,7 @@ public class Delivery
         DateTimeOffset leaseUntil,
         DateTimeOffset now)
     {
-        ValidateId(claimToken, nameof(claimToken));
-        ValidateChangeTime(now);
-        ValidateLeaseUntil(leaseUntil, now);
-        ValidateClaimAvailability(claimToken, now);
+        ValidateClaim(claimToken, leaseUntil, now);
 
         var nextAttemptCount = checked(AttemptCount + 1);
 
@@ -79,15 +78,16 @@ public class Delivery
         DateTimeOffset now,
         string? externalMessageId = null)
     {
-        // PostgreSQL хранит timestamptz с точностью до микросекунды.
-        var utcTicks = sentAt.UtcTicks;
-        var normalizedSentAt = new DateTimeOffset(
-            utcTicks - utcTicks % TimeSpan.TicksPerMicrosecond, TimeSpan.Zero);
+        var normalizedSentAt = NormalizeSentAt(sentAt);
+        ValidateClaimToken(claimToken);
 
-        if (IsRepeatedResult(
-                claimToken, DeliveryStatus.Sent, now,
-                normalizedSentAt, externalMessageId))
+        if (HasRecordedResult())
+        {
+            ValidateRepeatedResult(DeliveryStatus.Sent, normalizedSentAt, externalMessageId);
             return;
+        }
+
+        ValidateActiveLease(now);
 
         Status = DeliveryStatus.Sent;
         SentAt = normalizedSentAt;
@@ -105,10 +105,15 @@ public class Delivery
         DateTimeOffset now)
     {
         var normalizedError = ValidateAndNormalizeError(error);
-        if (IsRepeatedResult(
-                claimToken, DeliveryStatus.RetryScheduled, now, error: normalizedError))
-            return;
+        ValidateClaimToken(claimToken);
 
+        if (HasRecordedResult())
+        {
+            ValidateRepeatedResult(DeliveryStatus.RetryScheduled, error: normalizedError);
+            return;
+        }
+
+        ValidateActiveLease(now);
         ValidateNextAttemptAt(nextAttemptAt, now);
 
         Status = DeliveryStatus.RetryScheduled;
@@ -125,9 +130,15 @@ public class Delivery
         DateTimeOffset now)
     {
         var normalizedError = ValidateAndNormalizeError(error);
-        if (IsRepeatedResult(
-                claimToken, DeliveryStatus.Blocked, now, error: normalizedError))
+        ValidateClaimToken(claimToken);
+
+        if (HasRecordedResult())
+        {
+            ValidateRepeatedResult(DeliveryStatus.Blocked, error: normalizedError);
             return;
+        }
+
+        ValidateActiveLease(now);
 
         Status = DeliveryStatus.Blocked;
         LastError = normalizedError;
@@ -165,37 +176,24 @@ public class Delivery
         UpdatedAt = now;
     }
 
-    private bool IsRepeatedResult(
-        Guid claimToken,
-        DeliveryStatus resultStatus,
-        DateTimeOffset now,
-        DateTimeOffset? sentAt = null,
-        string? externalMessageId = null,
-        string? error = null)
+    private static DateTimeOffset NormalizeSentAt(DateTimeOffset sentAt)
     {
-        ValidateId(claimToken, nameof(claimToken));
-        ValidateClaimToken(claimToken);
+        // PostgreSQL хранит timestamptz с точностью до микросекунды.
+        var ticks = sentAt.UtcTicks;
+        return new DateTimeOffset(ticks - ticks % TimeSpan.TicksPerMicrosecond, TimeSpan.Zero);
+    }
 
-        // Уже сохранённый результат распознаётся до проверки срока захвата.
-        // Его повтор не изменяет время обновления и срок хранения истории.
-        if (Status is DeliveryStatus.Sent
-            or DeliveryStatus.RetryScheduled
-            or DeliveryStatus.Blocked)
-        {
-            ValidateRepeatedResult(resultStatus, sentAt, externalMessageId, error);
-            return true;
-        }
-
-        ValidateActiveLease(now);
-
-        return false;
+    // Повтор сохранённого результата допустим даже после истечения срока захвата.
+    private bool HasRecordedResult()
+    {
+        return Status is DeliveryStatus.Sent or DeliveryStatus.RetryScheduled or DeliveryStatus.Blocked;
     }
 
     private void ValidateRepeatedResult(
         DeliveryStatus resultStatus,
-        DateTimeOffset? sentAt,
-        string? externalMessageId,
-        string? error)
+        DateTimeOffset? sentAt = null,
+        string? externalMessageId = null,
+        string? error = null)
     {
         var matches = Status == resultStatus
                       && (Status == DeliveryStatus.Sent
@@ -222,14 +220,6 @@ public class Delivery
                 nameof(now));
     }
 
-    private static void ValidateId(Guid value, string parameterName)
-    {
-        if (value == Guid.Empty)
-            throw new ArgumentException(
-                "Идентификатор не должен быть пустым.",
-                parameterName);
-    }
-
     private static string ValidateAndNormalizeError(string error)
     {
         if (string.IsNullOrWhiteSpace(error))
@@ -239,9 +229,9 @@ public class Delivery
 
         var normalizedError = error.Trim();
 
-        if (normalizedError.Length > 1000)
+        if (normalizedError.Length > MaxErrorLength)
             throw new ArgumentException(
-                "Описание ошибки не должно быть длиннее 1000 символов.",
+                $"Описание ошибки не должно быть длиннее {MaxErrorLength} символов.",
                 nameof(error));
 
         return normalizedError;
@@ -264,8 +254,12 @@ public class Delivery
                 nameof(leaseUntil));
     }
 
-    private void ValidateClaimAvailability(Guid claimToken, DateTimeOffset now)
+    private void ValidateClaim(Guid claimToken, DateTimeOffset leaseUntil, DateTimeOffset now)
     {
+        DomainValidator.ValidateId(claimToken);
+        ValidateChangeTime(now);
+        ValidateLeaseUntil(leaseUntil, now);
+
         var isReady =
             Status is DeliveryStatus.Pending
                 or DeliveryStatus.RetryScheduled
@@ -314,6 +308,8 @@ public class Delivery
 
     private void ValidateClaimToken(Guid claimToken)
     {
+        DomainValidator.ValidateId(claimToken);
+
         if (ClaimToken != claimToken)
             throw new DomainRuleException(
                 DomainError.DeliveryClaimMismatch,
