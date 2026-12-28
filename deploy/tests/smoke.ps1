@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot/.."
 $project = "kalertcheck" + [guid]::NewGuid().ToString("N").Substring(0,8)
 function Invoke-Stack {
-    docker compose -p $project -f docker-compose.yml -f compose.test.yml @args
+    docker compose -p $project -f docker-compose.yml -f tests/compose.test.yml @args
     if ($LASTEXITCODE) { throw "Compose failed: $args" }
 }
 function Assert-Status($url, $expected) {
