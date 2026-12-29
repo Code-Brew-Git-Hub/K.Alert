@@ -1,6 +1,10 @@
 import {ApiError} from './api'
 import type {Reminder} from './Reminders'
 
+export function isDeletedReminder(error:unknown){
+  return error instanceof ApiError && error.status===409 && error.problem.code==='reminder_deleted'
+}
+
 export function managementError(e:unknown,owner:boolean){
   if(e instanceof ApiError){
     switch(e.problem.code){

@@ -39,7 +39,7 @@
 .editSide h2{margin-bottom:20px}
 .editSide section>strong{font-size:22px}
 .editSide p{color:#606060;margin:12px 0}
-.versionWarning{background:#fff4d6;color:#805000;padding:20px;border-radius:10px;margin:24px 0;line-height:24px}
+.versionWarning[role=alert],.versionWarning{background:#fff4d6;color:#805000;padding:20px;border-radius:10px;margin:24px 0;line-height:24px}
 .editSide button{text-align:left;text-decoration:underline}
 @media(max-width:1050px){.editLayout{grid-template-columns:1fr}}
 .editLayout .endToggle{display:flex;align-items:center;gap:8px}

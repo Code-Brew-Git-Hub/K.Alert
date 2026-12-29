@@ -2,7 +2,7 @@ import {useState,type FormEvent} from 'react'
 import {Link,useNavigate} from 'react-router'
 import {ApiError,request} from './api'
 import type {Reminder} from './Reminders'
-import {asForm,changes,managementError} from './management'
+import {asForm,changes,isDeletedReminder,managementError} from './management'
 import {Dialog,Info} from './ChannelUI'
 import './createReminder.css'
 
@@ -38,6 +38,7 @@ export function CreateReminder({id,owner,back,userId,edit}:{edit?:{item:Reminder
   const [showEnd,toggleEnd]=useState(!!initial.form.endLocalDate)
   const [resetting,confirmReset]=useState(false)
   const [base,setBase]=useState(edit?.item)
+  const [deleted,setDeleted]=useState(false)
   const [conflict,showConflict]=useState(false)
   const [stale,markStale]=useState(false)
   const [fresh,compare]=useState<Reminder>()
@@ -77,7 +78,10 @@ export function CreateReminder({id,owner,back,userId,edit}:{edit?:{item:Reminder
     try{
       compare(await request<Reminder>(path+'/'+base.id))
       warn({})
-    }catch(e){warn({form:managementError(e,owner)})}
+    }catch(e){
+      if(isDeletedReminder(e))setDeleted(true)
+      else warn({form:managementError(e,owner)})
+    }
     finally{wait(false);showConflict(false)}
   }
   async function saveEdit(){
@@ -94,7 +98,8 @@ export function CreateReminder({id,owner,back,userId,edit}:{edit?:{item:Reminder
       if(delta.schedule)current=await request<Reminder>(url+'/schedule','PUT',{version:current.version,...delta.schedule})
       edit.finish(current)
     }catch(e){
-      if(e instanceof ApiError&&e.problem.code==='version_conflict'){
+      if(isDeletedReminder(e))setDeleted(true)
+      else if(e instanceof ApiError&&e.problem.code==='version_conflict'){
         markStale(true);showConflict(true)
       }else if(e instanceof ApiError&&e.problem.code==='no_active_channels')block(true)
       else warn({...Object.fromEntries(Object.entries(e instanceof ApiError?e.problem.errors??{}:{}).map(([k,v])=>[k,v.join(' ')])),form:managementError(e,owner)})
@@ -139,6 +144,23 @@ export function CreateReminder({id,owner,back,userId,edit}:{edit?:{item:Reminder
             <strong>{schedule.hint}</strong>
             {schedule.dates.length>0 && <ol>{schedule.dates.map(date=><li key={date}>{date}</li>)}</ol>}
           </div>
+  if(deleted)return <>
+    <h1>Напоминание уже удалено</h1>
+    <div role="alert" className="versionWarning">
+      Другой участник команды удалил это напоминание. Сохранить изменения невозможно.<br/>
+      Перед выходом скопируйте нужные данные, если хотите создать новое напоминание.
+    </div>
+    <div className="newReminder">
+      <section>
+        <label>Название<input readOnly value={title}/></label>
+        <label>Текст сообщения<textarea readOnly value={text}/></label>
+        <h2>Введённое расписание</h2>
+        <p>{startLocalDate} в {localTime} · {cities[timeZoneId]||timeZoneId}</p>
+        <p>{summary}{endLocalDate && ' · до '+endLocalDate}</p>
+      </section>
+      <div className="formActions"><Link to={back} replace>Вернуться к списку напоминаний</Link></div>
+    </div>
+  </>
   return <>
     <h1>{edit?'Редактировать напоминание':'Создать напоминание'}</h1>
     {edit && <div className="remHint">Сообщение получат все активные чаты команды.</div>}

@@ -74,21 +74,28 @@ export function Channels({id,owner}:{id:string,owner:boolean}){
   const [error,warn]=useState('')
   const [denied,deny]=useState(false)
   const [guest,login]=useState(false)
+  const [notice,setNotice]=useState<'deleted'|'completed'>()
   function fail(e:unknown){
     if(!(e instanceof ApiError))return false
     if(e.status===401)login(true)
     else if(e.kind==='forbidden'||e.problem.code==='team_not_found')deny(true)
+    else if(e.status===409 && e.problem.code==='delivery_channel_deleted'){
+      reload()
+      setNotice('deleted')
+    }
     else if(e.problem.code==='channel_not_found'){select(undefined);reload();warn('Канал больше недоступен.')}
     else return false
     return true
   }
   function reload(){
+    setNotice(undefined)
     select(undefined);open(undefined);warn('');set(undefined);refresh(n=>n+1)
   }
   useEffect(()=>latest(signal=>request<{items:Channel[]}>(path,'GET',undefined,signal),
     result=>set(result.items),e=>{if(!fail(e))warn('Не удалось загрузить каналы')}),[path,version])
   async function start(channel?:Channel){
     if(busy)return
+    setNotice(undefined)
     wait(true);warn('')
     try{
       if(channel)select(await request<Channel>(path+'/'+channel.id))
@@ -100,12 +107,19 @@ export function Channels({id,owner}:{id:string,owner:boolean}){
   if(guest)return <Navigate to="/login" replace state={{from:location.pathname}}/>
   if(denied)return <State title="Права доступа изменились" retry={()=>window.location.reload()}/>
   if(ticket)return <Connection key={ticket.id} ticket={ticket} path={connections} close={reload}
+    onAlreadyCompleted={()=>{reload();setNotice('completed')}}
     fail={fail} restart={()=>start()} starting={busy} startError={error}/>
   return <>
     <div className="row"><div><h1>Каналы доставки</h1>Сообщения отправляются во все активные чаты команды.</div>
       {owner && <button className="primary addChannel" disabled={busy} onClick={()=>start()}>
         <img src="/588-1.svg" alt=""/>Подключить Telegram-чат</button>}
     </div>
+    {items && notice==='deleted' && <div role="alert" className="versionWarning">
+      <strong>Канал уже удалён</strong><br/>Другой пользователь удалил этот канал. Список каналов обновлён.
+    </div>}
+    {items && notice==='completed' && <div role="status">
+      <Info title="Подключение уже завершено">Заявка на подключение Telegram-чата уже выполнена. Список каналов обновлён.</Info>
+    </div>}
     {error && <State title={error} retry={reload}/>}
     {!items && !error && <State title="Загружаем каналы…"/>}
     {items && selectedChannel && !items.some(channel => channel.id === selectedChannel) &&

@@ -4,7 +4,7 @@ import {Link,Navigate,useNavigate,useLocation,useSearchParams} from 'react-route
 import {ApiError,latest,request,type Page} from './api'
 import {CreateReminder} from './CreateReminder'
 import {Dialog} from './ChannelUI'
-import {managementError} from './management'
+import {isDeletedReminder,managementError} from './management'
 import {State} from './State'
 import './reminders.css'
 
@@ -45,6 +45,7 @@ function Badge({item}:{item:Reminder}){
 }
 function Detail({item:r,back,team,id,owner,userId,update}:{id:string,owner:boolean,userId:string,update:(value:Reminder)=>void,item:Reminder,back:string,team:string}){
   const navigate=useNavigate()
+  const [deleted,setDeleted]=useState(false)
   const [editing,edit]=useState(false)
   const [action,ask]=useState<'pause'|'resume'|'delete'>()
   const [busy,wait]=useState(false)
@@ -59,9 +60,17 @@ function Detail({item:r,back,team,id,owner,userId,update}:{id:string,owner:boole
         navigate(back,{replace:true})
       }else update(await request<Reminder>(path+'/'+action,'POST',{version:r.version}))
       fail('')
-    }catch(e){fail(managementError(e,owner))}
+    }catch(e){
+      if(isDeletedReminder(e))setDeleted(true)
+      else fail(managementError(e,owner))
+    }
     finally{wait(false);ask(undefined)}
   }
+  if(deleted)return <>
+    <h1>Напоминание уже удалено</h1>
+    <p role="alert" className="versionWarning">Другой участник команды удалил это напоминание. Действия с ним больше недоступны.</p>
+    <Link to={back} replace>Вернуться к списку напоминаний</Link>
+  </>
   if(editing)return <CreateReminder {...{id,owner,userId,back}} edit={{item:r,finish:value=>{update(value);edit(false);fail('')}}}/>
   return <>
     <h1 className="remTitle">{r.title}</h1>

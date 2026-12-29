@@ -9,26 +9,28 @@ type Progress={
 }
 export type Ticket=Progress & {connectUrl:string}
 type Props={
+  onAlreadyCompleted:()=>void,
   ticket:Ticket,path:string,close:()=>void,fail:(error:unknown)=>boolean,
   restart:()=>void,starting:boolean,startError:string
 }
 
-export function Connection({ticket,path,close,fail,restart,starting,startError}:Props){
+export function Connection({ticket,path,close,onAlreadyCompleted,fail,restart,starting,startError}:Props){
   const [state,set]=useState<Progress>(ticket)
   const [now,tick]=useState(Date.now)
   const [sending,wait]=useState(false)
   const [problem,warn]=useState('')
   const [offline,pause]=useState(false)
+  const [alreadyCompleted,setAlreadyCompleted]=useState(false)
   const [sent,accepted]=useState(false)
   const url=path+'/'+ticket.id
   const deadline=Date.parse(state.expiresAt)
   const expired=state.status==='Expired'
   const chosen=state.status==='WaitingForConfirmation'
-  const canSend=chosen && now<deadline && !offline && !sending && !starting && !sent
+  const canSend=chosen && !alreadyCompleted && now<deadline && !offline && !sending && !starting && !sent
   const local=['localhost','127.0.0.1'].includes(location.hostname) && /^https:\/\/t\.me\/kalert_test_bot\?/i.test(ticket.connectUrl)
   const valid=/^https:\/\/t\.me\/\w+\?startgroup=[\w-]+$/.test(ticket.connectUrl)
   const minutes=Math.max(0,Math.ceil((deadline-now)/60000))
-  const finish=useEffectEvent(close)
+  const finish=useEffectEvent(alreadyCompleted ? onAlreadyCompleted : close)
   const handle=useEffectEvent(fail)
 
   useEffect(()=>{
@@ -75,6 +77,13 @@ export function Connection({ticket,path,close,fail,restart,starting,startError}:
     }catch(e){
       if(fail(e))return
       const code=e instanceof ApiError?e.problem.code:''
+      if(e instanceof ApiError && e.status===409 && code==='connection_request_already_completed'){
+        // После конфликта проверяем результат через GET без повторной отправки сообщения.
+        warn('')
+        setAlreadyCompleted(true)
+        accepted(true)
+        return
+      }
       if(code==='connection_request_expired'||code==='connection_request_not_found')set({...state,status:'Expired'})
       else if(code==='chat_not_selected')set(ticket)
       else if(code==='telegram_chat_unavailable')warn('Бот не может отправить тестовое сообщение. Разрешите отправку сообщений в выбранной группе.')
@@ -82,6 +91,12 @@ export function Connection({ticket,path,close,fail,restart,starting,startError}:
       else warn('Результат неизвестен. Повторная проверка может отправить ещё одно сообщение.')
     }finally{wait(false)}
   }
+  if(alreadyCompleted && !expired)return <>
+    <h1>Подключение уже завершено</h1>
+    <p role="status">Заявка уже выполнена. Уточняем состояние канала.</p>
+    {offline && <p role="alert">Не удалось проверить состояние. <button onClick={()=>pause(false)}>Повторить загрузку</button></p>}
+    <button onClick={close}>К списку каналов</button>
+  </>
   return <>
     <div className="row"><div><h1>Подключить Telegram-чат</h1>Выберите группу в Telegram и подтвердите её в K.Alert.</div></div>
     <div className="connect">
