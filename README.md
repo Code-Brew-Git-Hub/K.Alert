@@ -1,78 +1,67 @@
-# Сервис управления напоминаниями
+# K.Alert
 
-## Аналитика проекта
+**English** · [Русский](README.ru.md) · [Backend CI](https://github.com/Code-Brew-Git-Hub/K.Alert/actions/workflows/backend-ci.yml)
 
-- [Обзор проекта](docs/01-project-overview.md)
-- [Требования к первой версии](docs/02-requirements.md)
-- [Архитектура](docs/03-architecture.md)
-- [Модель данных](docs/04-data-model.md)
-- [Контракты API](docs/05-api-contracts.md)
+K.Alert is a team reminder service with Telegram delivery. The team owns the schedule and delivery history, so reminders remain available when their original author leaves.
 
-## Служебное API и фоновые задачи
+**Project status — in active development.**
 
-Для служебных запросов DeliveryWorker нужен HTTPS и заголовок `Authorization: Bearer <ключ>`.
-На API задайте `DeliveryWorker__ServiceKey`, а при ротации добавьте старый ключ в
-`DeliveryWorker__PreviousServiceKey`. Оба значения передаются через секретную конфигурацию.
+## Team
 
-API проверяет наступившие сроки каждые 5 секунд и запускает очистку раз в сутки.
-Интервалы можно переопределить через `BackgroundTasks__SchedulingInterval`,
-`BackgroundTasks__CleanupInterval` и `BackgroundTasks__CleanupRetryInterval`.
-Срок захвата задаётся через `DeliveryWorker__LeaseDuration`, интервалы повторов —
-через `DeliveryWorker__RetryIntervals__0`, `DeliveryWorker__RetryIntervals__1` и далее.
-Все значения интервалов задаются в формате .NET TimeSpan, например `00:05:00`.
+[Code&Brew](https://github.com/Code-Brew-Git-Hub) is building K.Alert for **SKB Kontur** as part of the Project Practicum course at Ural Federal University (UrFU).
 
-## Запуск DeliveryWorker
+| Team member | Role | GitHub |
+| --- | --- | --- |
+| Dmitry Maksim | Team Lead and Backend Developer | [@trydov1k](https://github.com/trydov1k) |
+| Dmitry Aksenov | Frontend Developer | [@MATFIX-coder](https://github.com/MATFIX-coder) |
+| Alexander Zolotukhin | Analyst | [@Alexandr2807](https://github.com/Alexandr2807) |
+| Alexey Eremin | Designer | [@Alexey-Eremin-lalala](https://github.com/Alexey-Eremin-lalala) |
 
-Перед запуском задайте `DeliveryWorker__ApiBaseAddress` с HTTPS-адресом API,
-`DeliveryWorker__ServiceKey` с текущим служебным ключом API и `Telegram__BotToken`
-с токеном бота K.Alert. Ключ и токен передаются через секретную конфигурацию окружения.
+## How it works
 
-```sh
-dotnet run --project backend/src/ReminderService.DeliveryWorker
-```
+Say a team renews a certificate every year. A member creates a recurring reminder and selects the connected chats. When the reminder is due, the scheduler records the occurrence and creates one delivery job per channel. If one chat receives the message and another does not, the team can see both outcomes in the history.
 
-По умолчанию `DeliveryWorker__MaxConcurrency` равен 1. Тайм-ауты и интервалы
-читаются из секции `DeliveryWorker` в формате .NET TimeSpan. После сетевого сбоя
-или ответа 5xx при передаче результата Worker повторяет запрос через 5 секунд
-(`DeliveryWorker__ResultRetryDelay`), после 401 — через 30 секунд
-(`DeliveryWorker__UnauthorizedRetryDelay`).
+- The [API](backend/src/ReminderService.Api/) manages teams, roles, channels and schedules.
+- [DeliveryWorker](backend/src/ReminderService.DeliveryWorker/) claims jobs for a limited time, sends Telegram messages and reports the results to the API.
+- The [infrastructure layer](backend/src/ReminderService.Infrastructure/) uses EF Core and PostgreSQL 17.
 
-Worker рассчитывает остаток захвата по заголовку `Date` ответа API на `claim`.
-Если используется обратный прокси, сохраните исходный `Date` от API.
-При отсутствии заголовка в непустой выдаче Worker пропускает отправку.
-После истечения захвата API сможет выдать задания снова.
+## Run the tests
 
-## Docker Compose
-
-[Запуск API, PostgreSQL и DeliveryWorker](docs/deployment.md)
-
-## Проверки backend
-
-Из корня репозитория с установленным SDK .NET 10:
+Install the .NET 10 SDK and run the following command from the repository root.
 
 ```sh
 dotnet test backend/ReminderService.sln --configuration Release
 ```
 
-GitHub Actions проверяет пробелы и окончания строк в C#, собирает решение
-и запускает NUnit-тесты для pull request и пушей в `main`, `develop` и
-`dev/backend`. Имя проверки — **Backend checks**.
+## Run the backend with Docker Compose
 
-## Форматирование
+Use Docker with Linux containers and Compose v2 with support for `scale` and `--wait`. Run the following steps from [deploy](deploy/).
 
-В Rider выберите профиль `Built-in: Full Cleanup` в Reformat and Cleanup.
-Хук pre-push и Backend CI проверяют результат тем же профилем через JetBrains CLI.
-Версия CLI закреплена в `dotnet-tools.json`. Для проверки из корня репозитория выполните
+1. Run `./scripts/setup.ps1` on Windows with PowerShell and Git for Windows, or `bash scripts/setup.sh` on Linux with Bash and OpenSSL 3.
+2. Place the Telegram bot token on one line in `secrets/telegram_bot_token` (UTF-8 without BOM). Set `BOT_USERNAME` without the leading @ and `FRONTEND_URL` in `.env`. Keep local secrets out of Git.
+3. Start the stack and check readiness.
 
 ```sh
-dotnet tool restore
-dotnet tool run jb -- cleanupcode backend/ReminderService.sln --profile="Built-in: Full Cleanup"
-git diff
+docker compose config -q
+docker compose up -d --build --wait
+docker compose ps -a
+curl --cacert certificates/ca.crt https://localhost:8081/health/ready
 ```
 
-Команда изменяет файлы. Проверьте изменения и включите их в коммит.
-Чтобы подключить хук, один раз после клонирования выполните
+The migrator applies database migrations before the API and workers start. Check `docker compose logs migrator` if startup fails. Stop with `docker compose down` to retain the database volume. See the [deployment guide](docs/deployment.md) for Telegram webhooks, local tunnels and a smoke test with a dummy token.
+
+## Worker configuration
+
+For a standalone worker, set `DeliveryWorker__ApiBaseAddress` to the HTTPS API address. Supply `DeliveryWorker__ServiceKey` and `Telegram__BotToken` through secret configuration. Run from the repository root.
 
 ```sh
-git config --local core.hooksPath .githooks
+dotnet run --project backend/src/ReminderService.DeliveryWorker
 ```
+
+The worker authenticates with a bearer key. During rotation the API can accept the previous key through `DeliveryWorker__PreviousServiceKey`. Preserve the API’s original HTTP `Date` header at the reverse proxy. The worker uses it to calculate the remaining lease and skips delivery if a nonempty claim response lacks this header.
+
+The API checks schedules every five seconds and runs cleanup daily by default. The worker processes one job at a time by default. See the [Russian configuration notes](README.ru.md#служебное-api-и-фоновые-задачи) for intervals and retry settings.
+
+## Documentation in Russian
+
+[Overview](docs/01-project-overview.md) · [Requirements](docs/02-requirements.md) · [Architecture](docs/03-architecture.md) · [Data model](docs/04-data-model.md) · [API contracts](docs/05-api-contracts.md) · [Formatting](README.ru.md#форматирование)
