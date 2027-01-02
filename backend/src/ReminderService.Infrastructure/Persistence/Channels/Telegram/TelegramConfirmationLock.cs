@@ -1,9 +1,9 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using Npgsql;
-using ReminderService.Application.Abstractions.Persistence;
+using ReminderService.Application.Abstractions.Persistence.Channels.Telegram;
 
-namespace ReminderService.Infrastructure.Persistence.Channels;
+namespace ReminderService.Infrastructure.Persistence.Channels.Telegram;
 
 internal sealed class TelegramConfirmationLock : ITelegramConfirmationLock
 {

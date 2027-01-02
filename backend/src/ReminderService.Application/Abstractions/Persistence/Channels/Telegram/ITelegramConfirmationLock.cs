@@ -1,4 +1,4 @@
-namespace ReminderService.Application.Abstractions.Persistence;
+namespace ReminderService.Application.Abstractions.Persistence.Channels.Telegram;
 
 public interface ITelegramConfirmationLock
 {

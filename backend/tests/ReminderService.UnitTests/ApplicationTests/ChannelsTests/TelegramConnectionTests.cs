@@ -1,4 +1,6 @@
 using ReminderService.Application.Abstractions.Persistence;
+using ReminderService.Application.Abstractions.Persistence.Channels;
+using ReminderService.Application.Abstractions.Persistence.Channels.Telegram;
 using ReminderService.Application.Abstractions.Security;
 using ReminderService.Application.Abstractions.Telegram;
 using ReminderService.Application.Channels.Telegram;
@@ -102,7 +104,8 @@ public class TelegramConnectionTests
     }
 
     private sealed class Fixture : TimeProvider, ITransactionRunner, ITelegramConfirmationLock, ITeamRepository,
-        ITeamMemberRepository, ITelegramChatConnectionRepository, ITelegramChannelConnectionStore,
+        ITeamMemberRepository, ITelegramChatConnectionRequestRepository, ITelegramChannelReader,
+        IDeliveryChannelRepository,
         ITelegramConnectionProbe, ISecretTokenService
     {
         private readonly SemaphoreSlim confirmation = new(1);
@@ -122,6 +125,39 @@ public class TelegramConnectionTests
 
         public SelectTelegramChat Select => new(this, this, this, options, this);
         private TeamAccessService Access => new(this, this);
+
+        public Task<IReadOnlyList<DeliveryChannel>> ListForTeamAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<DeliveryChannel?> GetForTeamAsync(Guid teamId, Guid channelId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<DeliveryChannel?> GetForTeamUpdateAsync(Guid teamId, Guid channelId,
+            CancellationToken cancellationToken, bool includeDeleted = false)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<DeliveryChannel>> ListActiveAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<bool> HasActiveAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task AddAsync(DeliveryChannel channel, CancellationToken ct)
+        {
+            Assert.That(inTransaction, Is.True);
+            Channels.Add(channel);
+            return Task.CompletedTask;
+        }
 
         public string GenerateToken()
         {
@@ -168,18 +204,11 @@ public class TelegramConnectionTests
             throw new NotSupportedException();
         }
 
-        public Task<DeliveryChannel?> FindConnectedAsync(Guid team, long chat, CancellationToken ct)
+        public Task<DeliveryChannel?> FindByChatIdAsync(Guid team, long chat, CancellationToken ct)
         {
             Assert.That(inTransaction, Is.True);
             Assert.That(chat, Is.EqualTo(-4));
             return Task.FromResult(Channels.SingleOrDefault(x => x.TeamId == team && x.DeletedAt == null));
-        }
-
-        public Task AddAsync(DeliveryChannel channel, CancellationToken ct)
-        {
-            Assert.That(inTransaction, Is.True);
-            Channels.Add(channel);
-            return Task.CompletedTask;
         }
 
         public Task AddAsync(TelegramChatConnectionRequest request, CancellationToken ct)
@@ -255,7 +284,7 @@ public class TelegramConnectionTests
 
         public Task<Guid> Confirm(Guid id, Guid? actor = null)
         {
-            return new ConfirmChatConnection(this, this, this, Access, this, this, this, this)
+            return new ConfirmChatConnection(this, this, this, this, Access, this, this, this, this)
                 .ExecuteAsync(TeamId, id, actor ?? owner);
         }
 

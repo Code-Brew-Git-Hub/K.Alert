@@ -1,11 +1,11 @@
 using Microsoft.EntityFrameworkCore;
-using ReminderService.Application.Abstractions.Persistence;
+using ReminderService.Application.Abstractions.Persistence.Channels.Telegram;
 using ReminderService.Domain.Entities;
 
-namespace ReminderService.Infrastructure.Persistence.Channels;
+namespace ReminderService.Infrastructure.Persistence.Channels.Telegram;
 
-internal sealed class TelegramChatConnectionRepository(ReminderServiceDbContext dbContext)
-    : ITelegramChatConnectionRepository
+internal sealed class TelegramChatConnectionRequestRepository(ReminderServiceDbContext dbContext)
+    : ITelegramChatConnectionRequestRepository
 {
     public async Task AddAsync(TelegramChatConnectionRequest request, CancellationToken cancellationToken)
     {

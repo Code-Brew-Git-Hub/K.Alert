@@ -1,8 +1,8 @@
 using ReminderService.Domain.Entities;
 
-namespace ReminderService.Application.Abstractions.Persistence;
+namespace ReminderService.Application.Abstractions.Persistence.Channels.Telegram;
 
-public interface ITelegramChatConnectionRepository
+public interface ITelegramChatConnectionRequestRepository
 {
     Task AddAsync(TelegramChatConnectionRequest request, CancellationToken cancellationToken);
 

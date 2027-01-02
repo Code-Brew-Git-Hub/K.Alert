@@ -1,4 +1,5 @@
 using ReminderService.Application.Abstractions.Persistence;
+using ReminderService.Application.Abstractions.Persistence.Channels;
 using ReminderService.Application.Errors;
 using ReminderService.Application.Teams;
 

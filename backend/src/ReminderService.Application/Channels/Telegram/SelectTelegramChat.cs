@@ -1,11 +1,12 @@
 using ReminderService.Application.Abstractions.Persistence;
+using ReminderService.Application.Abstractions.Persistence.Channels.Telegram;
 using ReminderService.Application.Abstractions.Security;
 
 namespace ReminderService.Application.Channels.Telegram;
 
 // Вызывается API после проверки подлинности вебхука.
 public sealed class SelectTelegramChat(
-    ITelegramChatConnectionRepository requests,
+    ITelegramChatConnectionRequestRepository requests,
     ITransactionRunner transactions,
     ISecretTokenService tokens,
     TelegramConnectionOptions options,

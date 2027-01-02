@@ -1,11 +1,12 @@
 using ReminderService.Application.Abstractions.Persistence;
+using ReminderService.Application.Abstractions.Persistence.Channels;
 using ReminderService.Application.Errors;
 using ReminderService.Application.Teams;
 
 namespace ReminderService.Application.Channels;
 
 public sealed class GetChannel(
-    IDeliveryChannelReader channels,
+    IDeliveryChannelRepository channels,
     TeamAccessService teamAccess,
     ITransactionRunner transactions)
 {
@@ -17,8 +18,9 @@ public sealed class GetChannel(
         return transactions.RunAsync(async token =>
         {
             await teamAccess.RequireMemberAsync(teamId, currentUserId, token);
-            return await channels.GetForTeamAsync(teamId, channelId, token)
-                   ?? throw ChannelValidation.NotFound();
+            var channel = await channels.GetForTeamAsync(teamId, channelId, token)
+                          ?? throw ChannelValidation.NotFound();
+            return ChannelDetails.From(channel);
         }, cancellationToken);
     }
 }

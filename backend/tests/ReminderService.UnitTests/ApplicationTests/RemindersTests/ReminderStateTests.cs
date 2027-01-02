@@ -1,4 +1,5 @@
 using ReminderService.Application.Abstractions.Persistence;
+using ReminderService.Application.Abstractions.Persistence.Channels;
 using ReminderService.Application.Errors;
 using ReminderService.Application.Reminders;
 using ReminderService.Application.Teams;
@@ -305,6 +306,21 @@ public class ReminderStateTests
         public bool ReminderRead { get; private set; }
         public int TransactionCount { get; private set; }
         public Exception? CommitFailure { get; set; }
+
+        public Task AddAsync(DeliveryChannel channel, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<DeliveryChannel>> ListForTeamAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<DeliveryChannel?> GetForTeamAsync(Guid teamId, Guid channelId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
 
         public Task<bool> HasActiveAsync(Guid teamId, CancellationToken cancellationToken)
         {

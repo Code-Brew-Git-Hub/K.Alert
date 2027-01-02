@@ -1,4 +1,5 @@
 using ReminderService.Application.Abstractions.Persistence;
+using ReminderService.Application.Abstractions.Persistence.Channels.Telegram;
 using ReminderService.Application.Abstractions.Security;
 using ReminderService.Application.Teams;
 using ReminderService.Domain.Entities;
@@ -6,7 +7,7 @@ using ReminderService.Domain.Entities;
 namespace ReminderService.Application.Channels.Telegram;
 
 public sealed class StartChatConnection(
-    ITelegramChatConnectionRepository requests,
+    ITelegramChatConnectionRequestRepository requests,
     TeamAccessService teamAccess,
     ITransactionRunner transactions,
     ISecretTokenService tokens,

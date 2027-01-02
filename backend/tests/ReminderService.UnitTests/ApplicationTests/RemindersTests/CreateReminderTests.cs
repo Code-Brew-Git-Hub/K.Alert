@@ -1,4 +1,5 @@
 using ReminderService.Application.Abstractions.Persistence;
+using ReminderService.Application.Abstractions.Persistence.Channels;
 using ReminderService.Application.Errors;
 using ReminderService.Application.Reminders;
 using ReminderService.Domain.Entities;
@@ -153,6 +154,21 @@ public class CreateReminderTests
         public Guid CheckedUserId { get; private set; }
         public Reminder? Saved { get; private set; }
         public Exception? SaveError { get; set; }
+
+        public Task AddAsync(DeliveryChannel channel, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<DeliveryChannel>> ListForTeamAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<DeliveryChannel?> GetForTeamAsync(Guid teamId, Guid channelId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
 
         public Task<bool> HasActiveAsync(Guid id, CancellationToken cancellationToken)
         {
