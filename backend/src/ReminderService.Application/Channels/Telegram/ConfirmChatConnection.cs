@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using ReminderService.Application.Abstractions.Persistence;
+using ReminderService.Application.Abstractions.Persistence.Channels;
+using ReminderService.Application.Abstractions.Persistence.Channels.Telegram;
 using ReminderService.Application.Abstractions.Telegram;
 using ReminderService.Application.Errors;
 using ReminderService.Application.Teams;
@@ -10,8 +12,9 @@ using ReminderService.Domain.Enums;
 namespace ReminderService.Application.Channels.Telegram;
 
 public sealed class ConfirmChatConnection(
-    ITelegramChatConnectionRepository requests,
-    ITelegramChannelConnectionStore channels,
+    ITelegramChatConnectionRequestRepository requests,
+    ITelegramChannelReader telegramChannels,
+    IDeliveryChannelRepository channels,
     ITeamRepository teams,
     TeamAccessService teamAccess,
     ITransactionRunner transactions,
@@ -57,7 +60,7 @@ public sealed class ConfirmChatConnection(
                 var request = await requests.GetForTeamUpdateAsync(teamId, requestId, token)
                               ?? throw ChatConnectionAccess.NotFound();
 
-                var channel = await channels.FindConnectedAsync(teamId, chatId, token);
+                var channel = await telegramChannels.FindByChatIdAsync(teamId, chatId, token);
                 var completedAt = timeProvider.GetUtcNow();
                 if (channel is null)
                 {

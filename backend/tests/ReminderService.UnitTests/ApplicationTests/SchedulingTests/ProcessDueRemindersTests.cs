@@ -1,4 +1,5 @@
 using ReminderService.Application.Abstractions.Persistence;
+using ReminderService.Application.Abstractions.Persistence.Channels;
 using ReminderService.Application.Scheduling;
 using ReminderService.Domain.Entities;
 using ReminderService.Domain.Enums;
@@ -249,6 +250,21 @@ public class ProcessDueRemindersTests
             IReadOnlyList<DeliveryChannel> channels = Channels
                 .Where(x => x.TeamId == teamId && x.IsEnabled && x.DeletedAt is null).ToArray();
             return Task.FromResult(channels);
+        }
+
+        public Task AddAsync(DeliveryChannel channel, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<DeliveryChannel>> ListForTeamAsync(Guid teamId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<DeliveryChannel?> GetForTeamAsync(Guid teamId, Guid channelId, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
         }
 
         public Task<bool> HasActiveAsync(Guid teamId, CancellationToken cancellationToken)

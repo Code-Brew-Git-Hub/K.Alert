@@ -1,10 +1,11 @@
 using ReminderService.Application.Abstractions.Persistence;
+using ReminderService.Application.Abstractions.Persistence.Channels;
 using ReminderService.Application.Teams;
 
 namespace ReminderService.Application.Channels;
 
 public sealed class ListChannels(
-    IDeliveryChannelReader channels,
+    IDeliveryChannelRepository channels,
     TeamAccessService teamAccess,
     ITransactionRunner transactions)
 {
@@ -12,10 +13,11 @@ public sealed class ListChannels(
         Guid teamId, Guid currentUserId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return transactions.RunAsync(async token =>
+        return transactions.RunAsync<IReadOnlyList<ChannelDetails>>(async token =>
         {
             await teamAccess.RequireMemberAsync(teamId, currentUserId, token);
-            return await channels.ListForTeamAsync(teamId, token);
+            var result = await channels.ListForTeamAsync(teamId, token);
+            return result.Select(ChannelDetails.From).ToArray();
         }, cancellationToken);
     }
 }

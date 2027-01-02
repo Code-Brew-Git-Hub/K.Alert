@@ -1,4 +1,5 @@
 using ReminderService.Application.Abstractions.Persistence;
+using ReminderService.Application.Abstractions.Persistence.Channels;
 using ReminderService.Application.Channels;
 using ReminderService.Application.Common;
 using ReminderService.Application.Errors;
@@ -254,7 +255,7 @@ public class ChannelScenariosTests
     }
 
     private sealed class Storage : ITeamRepository, ITeamMemberRepository, IDeliveryChannelRepository,
-        IDeliveryChannelReader, ITransactionRunner
+        ITransactionRunner
     {
         private Guid? lockedTeam;
         private List<DeliveryChannel>? working;
@@ -264,16 +265,21 @@ public class ChannelScenariosTests
         public bool FailCommit { get; set; }
         public int ChannelReads { get; private set; }
 
-        public Task<IReadOnlyList<ChannelDetails>> ListForTeamAsync(Guid teamId, CancellationToken cancellationToken)
+        public Task AddAsync(DeliveryChannel channel, CancellationToken cancellationToken)
+        {
+            throw new NotSupportedException();
+        }
+
+        public Task<IReadOnlyList<DeliveryChannel>> ListForTeamAsync(Guid teamId, CancellationToken cancellationToken)
         {
             AssertLock(teamId);
             ChannelReads++;
-            IReadOnlyList<ChannelDetails> result = working!.Where(x => x.TeamId == teamId && !x.DeletedAt.HasValue)
-                .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).Select(ChannelDetails.From).ToArray();
+            IReadOnlyList<DeliveryChannel> result = working!.Where(x => x.TeamId == teamId && !x.DeletedAt.HasValue)
+                .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).ToArray();
             return Task.FromResult(result);
         }
 
-        public async Task<ChannelDetails?> GetForTeamAsync(Guid teamId, Guid channelId,
+        public async Task<DeliveryChannel?> GetForTeamAsync(Guid teamId, Guid channelId,
             CancellationToken cancellationToken)
         {
             return (await ListForTeamAsync(teamId, cancellationToken)).SingleOrDefault(x => x.Id == channelId);

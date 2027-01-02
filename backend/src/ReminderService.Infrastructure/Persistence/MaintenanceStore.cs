@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ReminderService.Application.Abstractions.Persistence;
-using ReminderService.Infrastructure.Persistence.Channels;
+using ReminderService.Infrastructure.Persistence.Channels.Telegram;
 
 namespace ReminderService.Infrastructure.Persistence;
 

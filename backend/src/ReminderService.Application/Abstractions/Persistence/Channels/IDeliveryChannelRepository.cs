@@ -1,9 +1,17 @@
 using ReminderService.Domain.Entities;
 
-namespace ReminderService.Application.Abstractions.Persistence;
+namespace ReminderService.Application.Abstractions.Persistence.Channels;
 
 public interface IDeliveryChannelRepository
 {
+    Task AddAsync(DeliveryChannel channel, CancellationToken cancellationToken);
+
+    // Только неудалённые каналы указанной команды, включая отключённые.
+    // Снимок сортируется по CreatedAt DESC, Id ASC.
+    Task<IReadOnlyList<DeliveryChannel>> ListForTeamAsync(Guid teamId, CancellationToken cancellationToken);
+
+    Task<DeliveryChannel?> GetForTeamAsync(Guid teamId, Guid channelId, CancellationToken cancellationToken);
+
     // Вызывается после блокировки Team в общей транзакции. Возвращает актуальную
     // отслеживаемую запись под блокировкой до завершения транзакции.
     // Фильтрует TeamId; удалённые исключаются, кроме повторного DELETE.
